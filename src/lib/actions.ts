@@ -8,6 +8,7 @@ import {
   POSITIONS,
   TOURNAMENT,
   isMatchWon,
+  isFinalPairing,
   type FullState,
   type MatchState,
   type PairingState,
@@ -376,7 +377,7 @@ async function reevaluatePairing(pairingId: string): Promise<void> {
   if (!pairing) return;
   const { teamA, teamB } = await resolvePairingTeams(pairingId);
   if (d.a != null && d.b != null) {
-    const win = isMatchWon(4, d.a, d.b);
+    const win = isMatchWon(4, d.a, d.b, isFinalPairing(pairingId));
     // Tran mo lai tay (finished_by='reopened') thi khong tu ket thuc lai:
     // trong tai se tu sua diem (bam -1 hoac nhap tay) roi chot lai.
     if (win && m4.status !== 'finished' && m4.finished_by !== 'reopened') {
@@ -526,7 +527,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       else ownB = Math.max(0, (ownB ?? 0) + delta);
       const totalA = m.match_no === 4 ? own! + carried.a : own!;
       const totalB = m.match_no === 4 ? ownB! + carried.b : ownB!;
-      const win = isMatchWon(m.match_no, totalA, totalB);
+      const win = isMatchWon(m.match_no, totalA, totalB, isFinalPairing(m.pairing_id));
       const started = m.started_at ?? nowISO();
       if (m.status === 'finished' && delta === -1) {
         // -1 mo lai tran da ket thuc.
@@ -589,7 +590,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         ownA = totalA - carried.a;
         ownB = totalB - carried.b;
       }
-      const win = isMatchWon(m.match_no, totalA, totalB);
+      const win = isMatchWon(m.match_no, totalA, totalB, isFinalPairing(m.pairing_id));
       const started = m.started_at ?? nowISO();
       if (win) {
         const { ended, dur } = finishMatchFields({ ...m, started_at: started });
@@ -689,7 +690,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         let backfill: number | null = null;
         if (m4 && m4.status === 'finished') {
           const d = displayScore(m4, carried);
-          const win = d.a != null && d.b != null ? isMatchWon(4, d.a, d.b) : null;
+          const win = d.a != null && d.b != null ? isMatchWon(4, d.a, d.b, isFinalPairing(pairingId)) : null;
           backfill = win === 'a' ? teamA : win === 'b' ? teamB : null;
         }
         await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=FALSE WHERE id=$2`, [backfill, pairingId]);

@@ -507,7 +507,7 @@ export function ScheduleTab({ state }: TabProps) {
     <div className="space-y-4">
       <Card>
         <p className="text-sm text-slate-700">
-          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Mỗi cặp: trận 1 (sân 1) và trận 2 (sân 2) song song, sau đó trận 3, rồi trận 4 (Đua 100). Các cặp đánh nối tiếp.
+          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Mỗi cặp: trận 1 (sân 1) và trận 2 (sân 2) song song, sau đó trận 3, rồi trận 4 (Đua 80). Các cặp đánh nối tiếp.
         </p>
       </Card>
       {state.pairings.map((p) => (
@@ -872,11 +872,11 @@ export function RulesTab() {
         <div className="space-y-3 text-sm leading-relaxed text-slate-700">
           <section>
             <h3 className="font-extrabold text-[#2e1065]">1. Thể thức</h3>
-            <p>Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 100 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 cặp), Nhánh 2 có 2 đội (1 cặp). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 cặp đấu, 32 trận.</p>
+            <p>Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 80 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 cặp), Nhánh 2 có 2 đội (1 cặp). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 cặp đấu, 32 trận.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận: trận 1 B1–B2, trận 2 A–Nữ, trận 3 B1–Nữ, trận 4 A–B2 (Đua 100). Ba trận đầu đánh tới 25 điểm, hơn 2 mới thắng (trần 30). Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, đánh tới 100 điểm, hơn 2 mới thắng. Đội thắng trận 4 thắng cả cặp.</p>
+            <p>Mỗi cặp đấu có 4 trận: trận 1 B1–B2, trận 2 A–Nữ, trận 3 B1–Nữ, trận 4 A–B2 (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, đánh chạm 80 là thắng. Riêng cặp chung kết (CK-01): trận 4 phải hơn đối thủ 2 điểm mới thắng khi chạm 80; nếu 80–80 thì đánh tiếp cách 2, đội nào chạm 100 tổng điểm trước thì thắng. Đội thắng trận 4 thắng cả cặp.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
@@ -888,7 +888,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ dự kiến các trận sau tính theo giờ kết thúc thật cộng thời gian nghỉ 5 phút (10 phút trước trận Đua 100). Mỗi cặp đánh trận 1 và trận 2 song song trên 2 sân, sau đó trận 3, rồi trận 4; các cặp đánh nối tiếp.</p>
+            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ dự kiến các trận sau tính theo giờ kết thúc thật cộng thời gian nghỉ 5 phút (10 phút trước trận Đua 80). Mỗi cặp đánh trận 1 và trận 2 song song trên 2 sân, sau đó trận 3, rồi trận 4; các cặp đánh nối tiếp.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>

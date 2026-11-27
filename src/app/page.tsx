@@ -63,7 +63,7 @@ function applyTapOptimistic(state: FullState, matchId: string, side: 'a' | 'b', 
       m.status = 'live';
       if (!m.started_at) m.started_at = new Date().toISOString();
     }
-    const win = isMatchWon(m.match_no, totalA, totalB);
+    const win = isMatchWon(m.match_no, totalA, totalB, p.stage === 'final');
     if (win && m.status !== 'finished') {
       m.status = 'finished';
       m.ended_at = new Date().toISOString();

@@ -2,7 +2,7 @@
 
 Web quản lý giải đấu nội bộ CLB Phúc Long Badminton: bốc thăm chia đội, lịch thi
 đấu 2 sân, nhập điểm trực tiếp, xếp hạng, sơ đồ xương cá play-off/bán kết/chung
-kết. Thể thức Cuộc Đua 100 Điểm — 5 đội × 4 VĐV, 8 cặp đấu, 32 trận.
+kết. Thể thức Cuộc Đua 80 Điểm — 5 đội × 4 VĐV, 8 cặp đấu, 32 trận.
 
 ## Chạy local
 
@@ -77,5 +77,7 @@ Logo CLB đã nhúng sẵn trong code (`src/lib/logo.ts`, base64).
 - BK-01: nhất Nhánh 1 vs thắng PO-01. BK-02: nhì Nhánh 1 vs nhất Nhánh 2.
 - CK-01: thắng BK-01 vs thắng BK-02.
 - Mỗi cặp: trận 1 B1–B2, trận 2 A–Nữ (song song 2 sân), trận 3 B1–Nữ,
-  trận 4 A–B2 (Đua 100, điểm gốc = tổng 3 trận đầu, tới 100, hơn 2 mới thắng).
-- 3 trận đầu tới 25 (hơn 2, trần 30). Đồng hồ đếm lên từ lúc bắt đầu trận.
+  trận 4 A–B2 (Đua 80, điểm gốc = tổng 3 trận đầu, chạm 80 là thắng; riêng
+  CK-01: trận 4 hơn 2 mới thắng khi chạm 80, 80–80 thì đánh tiếp, chạm 100
+  tổng điểm trước thì thắng).
+- 3 trận đầu chạm 21 là thắng (không cần cách 2). Đồng hồ đếm lên từ lúc bắt đầu trận.

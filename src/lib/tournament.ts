@@ -1,5 +1,5 @@
 // Dinh nghia giai dau + logic thuan (khong phu thuoc database).
-// Giai Noi Bo Phuc Long Badminton lan 2 nam 2026 — the thuc Cuoc Dua 100 Diem.
+// Giai Noi Bo Phuc Long Badminton lan 2 nam 2026 — the thuc Cuoc Dua 80 Diem.
 
 export type Position = 'A' | 'B1' | 'B2' | 'Nu';
 export const POSITIONS: Position[] = ['A', 'B1', 'B2', 'Nu'];
@@ -12,7 +12,7 @@ export const POSITION_LABEL: Record<Position, string> = {
 
 export const TOURNAMENT = {
   name: 'Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026',
-  format: 'Cuộc Đua 100 Điểm',
+  format: 'Cuộc Đua 80 Điểm',
   dateLabel: 'Thứ Bảy, 05/12/2026',
   startLabel: '8h30',
   // ISO co mui gio +07:00
@@ -102,7 +102,7 @@ export const STAGE_LABEL: Record<PairingStage, string> = {
   final: 'Chung kết',
 };
 
-// Tran trong cap: 1: B1-B2, 2: A-Nu, 3: B1-Nu, 4: A-B2 (Dua 100).
+// Tran trong cap: 1: B1-B2, 2: A-Nu, 3: B1-Nu, 4: A-B2 (Dua 80).
 export interface MatchDef {
   no: number;
   posA: Position;
@@ -114,23 +114,34 @@ export const MATCH_DEFS: MatchDef[] = [
   { no: 1, posA: 'B1', posB: 'B2', label: 'Trận 1 · B1 – B2', decider: false },
   { no: 2, posA: 'A', posB: 'Nu', label: 'Trận 2 · A – Nữ', decider: false },
   { no: 3, posA: 'B1', posB: 'Nu', label: 'Trận 3 · B1 – Nữ', decider: false },
-  { no: 4, posA: 'A', posB: 'B2', label: 'Trận 4 · A – B2 (Đua 100)', decider: true },
+  { no: 4, posA: 'A', posB: 'B2', label: 'Trận 4 · A – B2 (Đua 80)', decider: true },
 ];
 
 // --- Luat tinh diem ---
-// Tran 1-3: den 25, hon 2 moi thang, tran 30 (30-29 thang luon).
-// Tran 4 (Dua 100): diem hien thi = diem goc (tong 3 tran dau) + diem danh them;
-// thang khi >= 100 va hon doi thu >= 2.
-export function isMatchWon(matchNo: number, totalA: number, totalB: number): 'a' | 'b' | null {
+// Tran 1-3: cham 21 la thang, khong can cach 2.
+// Tran 4 (Dua 80): diem hien thi = diem goc (tong 3 tran dau) + diem danh them;
+// thang khi cham 80. Rieng cap chung ket (CK-01): tran 4 thang khi >= 80 va
+// hon doi thu >= 2; neu 80-80 thi danh tiep cach 2, doi nao cham 100 tong
+// diem truoc thi thang (tran 100).
+export function isFinalPairing(pairingId: string): boolean {
+  return PAIRING_DEFS.find((d) => d.id === pairingId)?.stage === 'final';
+}
+
+export function isMatchWon(matchNo: number, totalA: number, totalB: number, isFinal = false): 'a' | 'b' | null {
   if (matchNo === 4) {
-    if (totalA >= 100 && totalA - totalB >= 2) return 'a';
-    if (totalB >= 100 && totalB - totalA >= 2) return 'b';
+    if (isFinal) {
+      if (totalA >= 100) return 'a';
+      if (totalB >= 100) return 'b';
+      if (totalA >= 80 && totalA - totalB >= 2) return 'a';
+      if (totalB >= 80 && totalB - totalA >= 2) return 'b';
+      return null;
+    }
+    if (totalA >= 80) return 'a';
+    if (totalB >= 80) return 'b';
     return null;
   }
-  if (totalA >= 30) return 'a';
-  if (totalB >= 30) return 'b';
-  if (totalA >= 25 && totalA - totalB >= 2) return 'a';
-  if (totalB >= 25 && totalB - totalA >= 2) return 'b';
+  if (totalA >= 21) return 'a';
+  if (totalB >= 21) return 'b';
   return null;
 }
 
