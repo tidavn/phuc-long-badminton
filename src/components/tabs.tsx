@@ -43,10 +43,36 @@ function StatusBadge({ status }: { status: MatchState['status'] }) {
 
 function ScoreLine({ m }: { m: MatchState }) {
   if (m.score_a == null || m.score_b == null) return <span className="text-slate-400">–</span>;
+  // Tran 4: diem chinh la diem rieng tran 4 (cham 21 thang tran); tong diem
+  // (gom diem goc) hien nho ben canh de biet ai dang dan cuoc dua 80.
+  if (m.match_no === 4) {
+    return (
+      <span className="font-extrabold text-[#2e1065]">
+        {m.own_a ?? 0} – {m.own_b ?? 0}
+        <span className="ml-1 text-xs font-semibold text-slate-500">tổng {m.score_a}–{m.score_b}</span>
+      </span>
+    );
+  }
   return (
     <span className="font-extrabold text-[#2e1065]">
       {m.score_a} – {m.score_b}
     </span>
+  );
+}
+
+// Ket qua cap sau khi 4 tran ket thuc: doi thang cap + doi nao cham 80
+// tong truoc (neu co). Hien ngay khi tran 4 ket thuc.
+function TieResult({ p }: { p: PairingState }) {
+  const m4 = p.matches.find((m) => m.match_no === 4);
+  if (!m4 || m4.status !== 'finished' || m4.score_a == null || m4.score_b == null) return null;
+  if (!p.winner_team_id) return null;
+  const totalA = m4.score_a;
+  const totalB = m4.score_b;
+  const reached80 = totalA >= 80 || totalB >= 80;
+  return (
+    <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-sm font-bold text-amber-800">
+      🏆 Đội {p.winner_team_id} thắng cặp · {reached80 ? `Chạm 80 tổng trước: Đội ${p.winner_team_id} (tổng ${totalA}–${totalB})` : `Không đội nào chạm 80 — thắng nhờ tổng cao hơn (${totalA}–${totalB})`}
+    </p>
   );
 }
 
@@ -550,6 +576,7 @@ export function ScheduleTab({ state }: TabProps) {
           <p className="mt-1 text-sm font-bold">
             {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
           </p>
+          <TieResult p={p} />
           <div className="mt-2 space-y-1">
             {p.matches.map((m) => (
               <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-sm">
@@ -586,19 +613,22 @@ function toLocalInput(iso: string | null): string {
 }
 
 function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: PairingState; act: TabProps['act']; confirm: TabProps['confirm']; notify: TabProps['notify']; now: number }) {
-  const [inA, setInA] = useState(m.score_a == null ? '' : String(m.score_a));
-  const [inB, setInB] = useState(m.score_b == null ? '' : String(m.score_b));
+  // O nhap tay hien diem RIENG cua tran (tran 4: diem tran 4, cham 21
+  // thang tran; tran 1-3: bang diem hien thi). He thong van nhan ca tong
+  // diem o tran 4 neu trong tai nhap tong.
+  const [inA, setInA] = useState(m.own_a == null ? '' : String(m.own_a));
+  const [inB, setInB] = useState(m.own_b == null ? '' : String(m.own_b));
   const [editing, setEditing] = useState(false);
   const [startT, setStartT] = useState(toLocalInput(m.started_at));
   const [endT, setEndT] = useState(toLocalInput(m.ended_at));
   const focusRef = useRef(false);
   useEffect(() => {
     if (focusRef.current) return;
-    setInA(m.score_a == null ? '' : String(m.score_a));
-    setInB(m.score_b == null ? '' : String(m.score_b));
+    setInA(m.own_a == null ? '' : String(m.own_a));
+    setInB(m.own_b == null ? '' : String(m.own_b));
     setStartT(toLocalInput(m.started_at));
     setEndT(toLocalInput(m.ended_at));
-  }, [m.score_a, m.score_b, m.started_at, m.ended_at]);
+  }, [m.own_a, m.own_b, m.started_at, m.ended_at]);
   const elapsed = m.status === 'live' && m.started_at ? Math.floor((now - new Date(m.started_at).getTime()) / 1000) : null;
   const saveScore = async () => {
     if (inA === '' && inB === '') {
@@ -638,7 +668,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         </span>
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
-      {m.match_no === 4 && <p className="text-xs text-slate-500">Điểm gốc: {m.carried_a} – {m.carried_b} · Điểm riêng trận 4: {m.own_a ?? 0} – {m.own_b ?? 0} · Tổng hiển thị đã cộng điểm gốc — đội nào chạm 80 trước thì thắng.</p>}
+      {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 đánh chạm 21 như các trận khác. Điểm gốc: {m.carried_a} – {m.carried_b} · Điểm riêng trận 4: {m.own_a ?? 0} – {m.own_b ?? 0} · Tổng: {m.score_a ?? '–'} – {m.score_b ?? '–'} — đội nào chạm 80 tổng trước thì thắng cặp.</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
         <span className="w-24 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
@@ -660,7 +690,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
           <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
         )}
       </div>
-      {m.match_no === 4 && <p className="mt-1 text-xs text-slate-500">Nhập tổng điểm (gồm điểm gốc) hoặc điểm riêng trận 4 — hệ thống tự nhận biết.</p>}
+      {m.match_no === 4 && <p className="mt-1 text-xs text-slate-500">Nhập điểm riêng trận 4 (chạm 21 thang trận) hoặc tổng điểm — hệ thống tự nhận biết.</p>}
       <div className="mt-2 text-sm">
         <button onClick={() => setEditing(!editing)} className="font-semibold text-violet-700 underline">Sửa giờ bắt đầu / kết thúc</button>
         {editing && (
@@ -700,6 +730,7 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
             {p.winner_team_id && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Thắng: Đội {p.winner_team_id}</span>}
           </div>
           <p className="mt-1 text-sm font-bold">{p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}</p>
+          <TieResult p={p} />
           <div className="mt-3 space-y-3">
             {p.matches.map((m) => (
               <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} />
@@ -917,7 +948,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, cứ đánh bình thường đến hết trận — đội nào chạm 80 tổng điểm trước thì thắng cả cặp (không cần cách 2, kể cả chung kết). Đội thắng trận 4 thắng cả cặp. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
+            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng CẶP (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc. Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng cặp. Đội thắng cặp được tính 1 trận thắng và hiệu số (hiệu tổng điểm) cho vòng nhánh. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>

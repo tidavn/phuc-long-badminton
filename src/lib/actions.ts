@@ -9,6 +9,8 @@ import {
   TOURNAMENT,
   computeSlotSchedule,
   isMatchWon,
+  tieWinnerByHigherTotal,
+  tieWinnerByTotal,
   type FullState,
   type MatchState,
   type PairingState,
@@ -167,7 +169,6 @@ function computeStandings(
       complete = false;
       continue;
     }
-    const carried = carriedFor(ms);
     const a = p.team_a_id;
     const b = p.team_b_id;
     if (!a || !b) continue;
@@ -178,13 +179,14 @@ function computeStandings(
     rb.played += 1;
     if (p.winner_team_id === a) { ra.won += 1; rb.lost += 1; }
     else if (p.winner_team_id === b) { rb.won += 1; ra.lost += 1; }
+    // Hieu so = hieu tong diem (diem rieng cua ca 4 tran, khong cong goc
+    // 2 lan: tran 4 chi tinh diem rieng, diem goc da nam trong 3 tran dau).
     for (const m of ms) {
-      const d = displayScore(m, carried);
-      if (d.a == null || d.b == null) continue;
-      ra.points_for += d.a;
-      ra.points_against += d.b;
-      rb.points_for += d.b;
-      rb.points_against += d.a;
+      if (m.score_a == null || m.score_b == null) continue;
+      ra.points_for += m.score_a;
+      ra.points_against += m.score_b;
+      rb.points_for += m.score_b;
+      rb.points_against += m.score_a;
     }
   }
   for (const r of rows) r.diff = r.points_for - r.points_against;
@@ -362,9 +364,12 @@ async function getPlayer(playerId: number): Promise<DbPlayer> {
   return rows[0];
 }
 
-// Sau moi lan doi diem: danh gia lai tran 4 (thang/mo lai) + doi thang cap.
-// Chi mo lai tran da ket thuc do dat moc thang (finished_by='win'); tran
-// trong tai ket thuc tay (finished_by='manual') duoc giu nguyen.
+// Sau moi lan doi diem: xac dinh lai doi thang CAP theo tong diem.
+// - Doi nao cham 80 tong truoc thi thang chung cuoc (duoc ghi lai luc cham
+//   80, khong doi du tong doi thu co vuot len sau khi tran van danh den 21).
+// - Neu tran 4 ket thuc ma chua doi nao cham 80 tong thi doi co tong cao
+//   hon thang cap (bang tong thi doi thang tran 4 thang cap).
+// - Trong tai chot tay (winner_manual) thi giu nguyen.
 async function reevaluatePairing(pairingId: string): Promise<void> {
   const ms = await getPairingMatches(pairingId);
   const m4 = ms.find((m) => m.match_no === 4);
@@ -373,29 +378,31 @@ async function reevaluatePairing(pairingId: string): Promise<void> {
   const d = displayScore(m4, carried);
   const { rows } = await query<DbPairing>(`SELECT * FROM pairings WHERE id = $1`, [pairingId]);
   const pairing = rows[0];
-  if (!pairing) return;
+  if (!pairing || pairing.winner_manual) return;
   const { teamA, teamB } = await resolvePairingTeams(pairingId);
-  if (d.a != null && d.b != null) {
-    const win = isMatchWon(4, d.a, d.b);
-    // Tran mo lai tay (finished_by='reopened') thi khong tu ket thuc lai:
-    // trong tai se tu sua diem (bam -1 hoac nhap tay) roi chot lai.
-    if (win && m4.status !== 'finished' && m4.finished_by !== 'reopened') {
-      const ended = m4.ended_at ?? nowISO();
-      const dur = m4.started_at ? Math.max(0, Math.round((new Date(ended).getTime() - new Date(m4.started_at).getTime()) / 1000)) : null;
-      await query(`UPDATE matches SET status='finished', ended_at=$1, duration_seconds=$2, finished_by='win' WHERE id=$3`, [ended, dur, m4.id]);
-      m4.status = 'finished';
-    } else if (!win && m4.status === 'finished' && m4.finished_by === 'win') {
-      await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [m4.id]);
-      m4.status = 'live';
+  if (d.a == null || d.b == null) return;
+  const totalA = d.a;
+  const totalB = d.b;
+  const matchWin = isMatchWon(4, m4.score_a ?? 0, m4.score_b ?? 0);
+  const m4Finished = m4.status === 'finished';
+  const currentWinner = pairing.winner_team_id;
+  let winner: number | null = null;
+  // Giu doi da cham 80 truoc (tong cua doi do van >= 80).
+  if (currentWinner != null) {
+    const curTotal = currentWinner === teamA ? totalA : currentWinner === teamB ? totalB : null;
+    if (curTotal != null && curTotal >= 80) winner = currentWinner;
+  }
+  if (winner == null) {
+    const byTotal = tieWinnerByTotal(totalA, totalB);
+    if (byTotal) {
+      winner = byTotal === 'a' ? teamA : teamB;
+    } else if (m4Finished) {
+      const byHigher = tieWinnerByHigherTotal(totalA, totalB, matchWin);
+      winner = byHigher === 'a' ? teamA : byHigher === 'b' ? teamB : null;
     }
-    if (!pairing.winner_manual) {
-      if (m4.status === 'finished') {
-        const winner = win === 'a' ? teamA : win === 'b' ? teamB : d.a > d.b ? teamA : d.b > d.a ? teamB : null;
-        await query(`UPDATE pairings SET winner_team_id=$1 WHERE id=$2`, [winner, pairingId]);
-      } else {
-        await query(`UPDATE pairings SET winner_team_id=NULL WHERE id=$1`, [pairingId]);
-      }
-    }
+  }
+  if (winner !== currentWinner) {
+    await query(`UPDATE pairings SET winner_team_id=$1 WHERE id=$2`, [winner, pairingId]);
   }
 }
 
@@ -629,8 +636,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       if (!matchId || (side !== 'a' && side !== 'b') || (delta !== 1 && delta !== -1)) throw err('Thao tác tính điểm không hợp lệ.');
       const m = await getMatch(matchId);
       if (m.status === 'finished' && delta === 1) throw err('Trận đã kết thúc, không cộng thêm được. Muốn sửa hãy mở lại trận.');
-      const ms = await getPairingMatches(m.pairing_id);
-      const carried = carriedFor(ms);
       let own = m.score_a;
       let ownB = m.score_b;
       if (m.status === 'scheduled') {
@@ -640,9 +645,8 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       }
       if (side === 'a') own = Math.max(0, (own ?? 0) + delta);
       else ownB = Math.max(0, (ownB ?? 0) + delta);
-      const totalA = m.match_no === 4 ? own! + carried.a : own!;
-      const totalB = m.match_no === 4 ? ownB! + carried.b : ownB!;
-      const win = isMatchWon(m.match_no, totalA, totalB);
+      // Tran thang khi cham 21 diem RIENG cua tran (ke ca tran 4).
+      const win = isMatchWon(m.match_no, own!, ownB!);
       const started = m.started_at ?? nowISO();
       if (m.status === 'finished' && delta === -1) {
         // -1 mo lai tran da ket thuc.
@@ -710,9 +714,8 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
           ownB = totalB - carried.b;
         }
       }
-      const winTotalA = m.match_no === 4 ? ownA + carried.a : ownA;
-      const winTotalB = m.match_no === 4 ? ownB + carried.b : ownB;
-      const win = isMatchWon(m.match_no, winTotalA, winTotalB);
+      // Tran thang khi cham 21 diem RIENG cua tran (ke ca tran 4).
+      const win = isMatchWon(m.match_no, ownA, ownB);
       const started = m.started_at ?? nowISO();
       if (win) {
         const { ended, dur } = finishMatchFields({ ...m, started_at: started });
@@ -812,8 +815,12 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         let backfill: number | null = null;
         if (m4 && m4.status === 'finished') {
           const d = displayScore(m4, carried);
-          const win = d.a != null && d.b != null ? isMatchWon(4, d.a, d.b) : null;
-          backfill = win === 'a' ? teamA : win === 'b' ? teamB : null;
+          if (d.a != null && d.b != null) {
+            const matchWin = isMatchWon(4, m4.score_a ?? 0, m4.score_b ?? 0);
+            const byTotal = tieWinnerByTotal(d.a, d.b);
+            const w = byTotal ?? tieWinnerByHigherTotal(d.a, d.b, matchWin);
+            backfill = w === 'a' ? teamA : w === 'b' ? teamB : null;
+          }
         }
         await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=FALSE WHERE id=$2`, [backfill, pairingId]);
       } else {

@@ -118,19 +118,33 @@ export const MATCH_DEFS: MatchDef[] = [
 ];
 
 // --- Luat tinh diem ---
-// Tran 1-3: cham 21 la thang, khong can cach 2.
-// Tran 4 (Dua 80): diem hien thi = diem goc (tong 3 tran dau) + diem danh them;
-// doi nao cham 80 tong diem truoc thi thang (khong can cach 2, ap dung cho
-// moi cap ke ca chung ket). Tran cu danh binh thuong den khi co doi cham 80.
-export function isMatchWon(matchNo: number, totalA: number, totalB: number): 'a' | 'b' | null {
-  if (matchNo === 4) {
-    if (totalA >= 80) return 'a';
-    if (totalB >= 80) return 'b';
-    return null;
-  }
-  if (totalA >= 21) return 'a';
-  if (totalB >= 21) return 'b';
+// Moi tran (ke ca tran 4) danh nhu vong loai: cham 21 diem RIENG cua tran
+// do la thang tran, khong can cach 2. Tran 4 khong ket thuc o 80 tong.
+// Doi thang CAP (chung cuoc) thi tinh theo TONG diem (diem goc + diem
+// rieng tran 4): doi nao cham 80 tong truoc thi thang chung cuoc. Neu
+// tran 4 ket thuc ma chua doi nao cham 80 tong thi doi co tong cao hon
+// thang cap (bang tong thi doi thang tran 4 thang cap).
+export function isMatchWon(matchNo: number, scoreA: number, scoreB: number): 'a' | 'b' | null {
+  if (scoreA >= 21) return 'a';
+  if (scoreB >= 21) return 'b';
   return null;
+}
+
+// Doi thang cap theo tong diem khi co doi cham 80: doi co tong cao hon
+// thang; neu ca 2 deu >= 80 ma bang tong thi tra null (can lich su diem
+// de biet ai cham 80 truoc — truong hop nay duoc giu lai tu lan ghi truoc).
+export function tieWinnerByTotal(totalA: number, totalB: number): 'a' | 'b' | null {
+  if (totalA >= 80 && totalA > totalB) return 'a';
+  if (totalB >= 80 && totalB > totalA) return 'b';
+  return null;
+}
+
+// Doi thang cap khi tran 4 ket thuc ma chua doi nao cham 80 tong: doi co
+// tong cao hon thang; bang tong thi doi thang tran 4 (cham 21 rieng) thang.
+export function tieWinnerByHigherTotal(totalA: number, totalB: number, matchWinner: 'a' | 'b' | null): 'a' | 'b' | null {
+  if (totalA > totalB) return 'a';
+  if (totalB > totalA) return 'b';
+  return matchWinner;
 }
 
 export function fmtClock(totalSeconds: number): string {
@@ -338,10 +352,11 @@ export interface MatchState {
   pairing_id: string;
   match_no: number;
   court: number;
-  // Diem hien thi (tran 4 da cong diem goc).
+  // Diem hien thi (tran 4 = tong diem: goc + rieng tran 4).
   score_a: number | null;
   score_b: number | null;
-  // Diem danh them o tran 4 (hien thi = goc + them); tran 1-3 bang diem hien thi.
+  // Diem rieng cua tran (tran 4: diem danh trong tran 4, cham 21 la thang
+  // tran; tran 1-3 bang diem hien thi).
   own_a: number | null;
   own_b: number | null;
   carried_a: number;

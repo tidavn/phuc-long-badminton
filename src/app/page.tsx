@@ -2,7 +2,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isMatchWon, TOURNAMENT, type FullState } from '@/lib/tournament';
+import { isMatchWon, tieWinnerByHigherTotal, tieWinnerByTotal, TOURNAMENT, type FullState } from '@/lib/tournament';
 import { LOGO_DATA_URI } from '@/lib/logo';
 import Fireworks from '@/components/Fireworks';
 import {
@@ -63,7 +63,7 @@ function applyTapOptimistic(state: FullState, matchId: string, side: 'a' | 'b', 
       m.status = 'live';
       if (!m.started_at) m.started_at = new Date().toISOString();
     }
-    const win = isMatchWon(m.match_no, totalA, totalB);
+    const win = isMatchWon(m.match_no, ownA, ownB);
     if (win && m.status !== 'finished') {
       m.status = 'finished';
       m.ended_at = new Date().toISOString();
@@ -71,10 +71,12 @@ function applyTapOptimistic(state: FullState, matchId: string, side: 'a' | 'b', 
       m.status = 'live';
       m.ended_at = null;
     }
-    if (m.status === 'finished' && win) {
-      p.winner_team_id = win === 'a' ? p.team_a_id : p.team_b_id;
-    } else if (m.match_no === 4 && m.status !== 'finished') {
-      p.winner_team_id = null;
+    // Doi thang cap chi tinh tu tran 4, theo tong diem (doi cham 80 truoc,
+    // hoac tong cao hon khi tran 4 ket thuc ma chua doi nao cham 80).
+    if (m.match_no === 4) {
+      const byTotal = tieWinnerByTotal(totalA, totalB);
+      const w = byTotal ?? (m.status === 'finished' ? tieWinnerByHigherTotal(totalA, totalB, win) : null);
+      p.winner_team_id = w === 'a' ? p.team_a_id : w === 'b' ? p.team_b_id : null;
     }
     break;
   }
