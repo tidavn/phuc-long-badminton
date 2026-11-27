@@ -84,7 +84,11 @@ Logo CLB đã nhúng sẵn trong code (`src/lib/logo.ts`, base64).
 - 3 trận đầu chạm 21 là thắng (không cần cách 2). Đồng hồ đếm lên từ lúc bắt đầu trận.
 - Lịch đan xen theo lượt: 2 sân song song, mỗi lượt 15 phút, nghỉ 5 phút
   giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít
-  nhất 25 phút giữa 2 trận, play-off và chung kết nghỉ 15 phút. Dự kiến
+  nhất 25 phút giữa 2 trận, play-off và chung kết nghỉ 15 phút. Giờ trong
+  lịch chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn; khi trận đầu tiên
+  bắt đầu, giờ bắt đầu thực tế đó làm mốc chuẩn và các trận sau dời theo
+  giờ kết thúc thật (trận nhanh kéo lịch sớm lại, trận chậm đẩy lùi). Giờ
+  bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu. Dự kiến
   kết thúc ~17:20.
 - Giải thưởng: Vô Địch Đồng Đội (Giải Nhất, vô địch chung kết), Giải Nhì
   Đồng Đội (thua chung kết), Giải Ba Đồng Đội (2 đội thua bán kết, đồng

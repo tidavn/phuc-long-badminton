@@ -221,14 +221,20 @@ function matchPlayerKeys(pairingId: string, matchNo: number): Set<string> {
 
 export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutput> {
   const out = new Map<string, SchedOutput>();
-  const byId = new Map(inputs.map((m) => [m.id, m]));
+  // Chi nhan gio that trong ngay thi dau (05/12/2026): gio bat dau/ket thuc
+  // con sot tu luc thu truoc ngay thi dau khong duoc keo lich lech ngay.
+  const dayStartMs = new Date(`${TOURNAMENT.startISO.slice(0, 10)}T00:00:00+07:00`).getTime();
+  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+  const inDay = (t: number | null): number | null => (t != null && t >= dayStartMs && t < dayEndMs ? t : null);
+  const norm = inputs.map((m) => ({ ...m, startedAtMs: inDay(m.startedAtMs), endedAtMs: inDay(m.endedAtMs) }));
+  const byId = new Map(norm.map((m) => [m.id, m]));
   const placedSlot = new Map<string, number>(); // match id -> slot index
   const lastEnd = new Map<string, number>(); // player key -> end ms
   let cursor = new Date(TOURNAMENT.startISO).getTime();
   let slotIndex = 0;
 
   for (const stage of SCHEDULE_STAGES) {
-    const stageMatches = inputs
+    const stageMatches = norm
       .filter((m) => stage.ties.includes(m.pairingId))
       .sort(
         (a, b) =>
@@ -297,26 +303,27 @@ export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutp
           }) ?? remaining[0];
         chosen = { picked: [m], start: cursor + 35 * 60 * 1000 };
       }
-      // Gio that cua slot: kep gio bat dau/ket thuc that neu co.
-      let slotStart = chosen.start;
-      for (const m of chosen.picked) {
-        if (m.startedAtMs != null) slotStart = Math.max(slotStart, m.startedAtMs);
-      }
+      // Gio that: tran dau tien bat dau la moc chuan cua ca ngay — gio that
+      // (som hay muon) thay gio du kien, tran nhanh thi keo lich som lai,
+      // tran cham thi day lich lui. Moi tran ghi gio bat dau/ket thuc that
+      // cua rieng no (nghi tinh tu luc tran cua minh ket thuc); luot chi
+      // doi khi tran muon nhat trong luot ket thuc.
+      const realStarts = chosen.picked.map((m) => m.startedAtMs).filter((x): x is number => x != null);
+      const slotStart = realStarts.length > 0 ? Math.min(...realStarts) : chosen.start;
       let slotEnd = slotStart;
-      for (const m of chosen.picked) {
-        const end = m.endedAtMs != null ? m.endedAtMs : slotStart + m.durationMs;
-        slotEnd = Math.max(slotEnd, end);
-      }
       chosen.picked.forEach((m, idx) => {
-        out.set(m.id, { start: new Date(slotStart).toISOString(), end: new Date(slotEnd).toISOString(), court: idx + 1 });
+        const start = m.startedAtMs ?? slotStart;
+        const end = m.endedAtMs ?? start + m.durationMs;
+        out.set(m.id, { start: new Date(start).toISOString(), end: new Date(end).toISOString(), court: idx + 1 });
         placedSlot.set(m.id, slotIndex);
-        for (const k of matchPlayerKeys(m.pairingId, m.matchNo)) lastEnd.set(k, slotEnd);
+        for (const k of matchPlayerKeys(m.pairingId, m.matchNo)) lastEnd.set(k, end);
+        slotEnd = Math.max(slotEnd, end);
       });
       for (const m of chosen.picked) {
         const i = remaining.indexOf(m);
         if (i >= 0) remaining.splice(i, 1);
       }
-      cursor = slotEnd;
+      cursor = Math.max(cursor, slotEnd); // Khong de lich chay nguoc neu tran danh lech luot.
       slotIndex += 1;
       firstInStage = false;
     }

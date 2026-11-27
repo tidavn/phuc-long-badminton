@@ -537,6 +537,9 @@ export function ScheduleTab({ state }: TabProps) {
         <p className="text-sm text-slate-700">
           <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Các trận xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80). Vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận, play-off và chung kết nghỉ 15 phút.
         </p>
+        <p className="mt-2 text-sm text-slate-700">
+          Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
+        </p>
       </Card>
       {state.pairings.map((p) => (
         <Card key={p.id}>
@@ -553,7 +556,16 @@ export function ScheduleTab({ state }: TabProps) {
                 <span className="w-32 font-semibold">Trận {m.match_no} · Sân {m.court}</span>
                 <span className="flex-1">{m.pair_a ?? '—'} vs {m.pair_b ?? '—'}</span>
                 <ScoreLine m={m} />
-                <span className="text-slate-500">{fmtTimeVN(m.projected_start)} – {fmtTimeVN(m.projected_end)}</span>
+                <span className="text-slate-500">
+                  {fmtTimeVN(m.projected_start)} – {fmtTimeVN(m.projected_end)}
+                  {m.status === 'scheduled' && <span className="ml-1 text-xs">(dự kiến)</span>}
+                  {m.status === 'live' && m.started_at && (
+                    <span className="ml-1 text-xs font-bold text-amber-700">(bắt đầu thực tế {fmtTimeVN(m.started_at)})</span>
+                  )}
+                  {m.status === 'finished' && m.duration_seconds != null && (
+                    <span className="ml-1 text-xs font-bold text-emerald-700">(thực tế · {fmtClock(m.duration_seconds)})</span>
+                  )}
+                </span>
                 <StatusBadge status={m.status} />
               </div>
             ))}
@@ -916,7 +928,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận của cùng 1 vận động viên, play-off và chung kết nghỉ 15 phút. Giờ dự kiến các trận sau tính theo giờ kết thúc thật cộng thời gian nghỉ.</p>
+            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận của cùng 1 vận động viên, play-off và chung kết nghỉ 15 phút.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
