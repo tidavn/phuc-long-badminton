@@ -1,0 +1,779 @@
+// Logic nghiep vu phia server: rap state day du + cac action (boc tham, nhap
+// diem, sua nhanh, quan ly doi hinh). Moi action validate o server roi tra
+// ve FullState moi.
+import { query, withClient, seedIfEmpty, nowISO, getDbMode } from './db';
+import {
+  PAIRING_DEFS,
+  MATCH_DEFS,
+  POSITIONS,
+  TOURNAMENT,
+  isMatchWon,
+  type FullState,
+  type MatchState,
+  type PairingState,
+  type Position,
+  type StandingRow,
+  type Team,
+} from './tournament';
+
+interface DbPlayer { id: number; name: string; position: string; is_official: boolean; team_id: number | null }
+interface DbPairing { id: string; stage: string; branch: string | null; team_a_id: number | null; team_b_id: number | null; winner_team_id: number | null; winner_manual: boolean }
+interface DbMatch { id: string; pairing_id: string; match_no: number; court: number; score_a: number | null; score_b: number | null; status: string; started_at: string | null; ended_at: string | null; duration_seconds: number | null; finished_by: string | null }
+interface DbDrawEvent { id: number; round: string; turn: number; team_id: number; player_id: number; created_at: string }
+
+const DRAW_ROUNDS: Position[] = ['A', 'B1', 'B2'];
+
+function err(msg: string): Error {
+  return new Error(msg);
+}
+
+async function loadRaw() {
+  const [players, teams, pairings, matches, drawEvents] = await Promise.all([
+    query<DbPlayer>(`SELECT * FROM players ORDER BY position, id`),
+    query<{ id: number; name: string; branch: string | null }>(`SELECT * FROM teams ORDER BY id`),
+    query<DbPairing>(`SELECT * FROM pairings`),
+    query<DbMatch>(`SELECT * FROM matches ORDER BY pairing_id, match_no`),
+    query<DbDrawEvent>(`SELECT * FROM draw_events ORDER BY id`),
+  ]);
+  return { players: players.rows, teams: teams.rows, pairings: pairings.rows, matches: matches.rows, drawEvents: drawEvents.rows };
+}
+
+function teamName(id: number | null): string | null {
+  return id ? `Đội ${id}` : null;
+}
+
+function playerOf(players: DbPlayer[], teamId: number | null, pos: Position): DbPlayer | undefined {
+  if (!teamId) return undefined;
+  return players.find((p) => p.team_id === teamId && p.position === pos && p.is_official);
+}
+
+// Diem goc cua tran 4 = tong diem hien thi 3 tran dau (moi ben).
+function carriedFor(matches: DbMatch[]): { a: number; b: number } {
+  let a = 0;
+  let b = 0;
+  for (const m of matches) {
+    if (m.match_no === 4) continue;
+    if (m.score_a != null) a += m.score_a;
+    if (m.score_b != null) b += m.score_b;
+  }
+  return { a, b };
+}
+
+// Diem hien thi cua 1 tran (tran 4 = goc + diem danh them).
+function displayScore(m: DbMatch, carried: { a: number; b: number }): { a: number | null; b: number | null } {
+  if (m.score_a == null || m.score_b == null) return { a: null, b: null };
+  if (m.match_no === 4) return { a: m.score_a + carried.a, b: m.score_b + carried.b };
+  return { a: m.score_a, b: m.score_b };
+}
+
+interface Ctx {
+  players: DbPlayer[];
+  teams: { id: number; name: string; branch: string | null }[];
+  pairings: DbPairing[];
+  matchesByPairing: Map<string, DbMatch[]>;
+  branchTeams: Record<'N1' | 'N2', number[]>;
+  standings: Record<'N1' | 'N2', StandingRow[]>;
+  branchComplete: Record<'N1' | 'N2', boolean>;
+  winners: Record<string, number | null>;
+}
+
+async function buildCtx(): Promise<Ctx> {
+  const { players, teams, pairings, matches } = await loadRaw();
+  const matchesByPairing = new Map<string, DbMatch[]>();
+  for (const m of matches) {
+    const arr = matchesByPairing.get(m.pairing_id) ?? [];
+    arr.push(m);
+    matchesByPairing.set(m.pairing_id, arr);
+  }
+  const branchTeams: Record<'N1' | 'N2', number[]> = {
+    N1: teams.filter((t) => t.branch === 'N1').map((t) => t.id).sort((a, b) => a - b),
+    N2: teams.filter((t) => t.branch === 'N2').map((t) => t.id).sort((a, b) => a - b),
+  };
+  const winners: Record<string, number | null> = {};
+  for (const p of pairings) winners[p.id] = p.winner_team_id;
+  const stN1 = computeStandings('N1', branchTeams.N1, pairings, matchesByPairing);
+  const stN2 = computeStandings('N2', branchTeams.N2, pairings, matchesByPairing);
+  return {
+    players,
+    teams,
+    pairings,
+    matchesByPairing,
+    branchTeams,
+    standings: { N1: stN1.rows, N2: stN2.rows },
+    branchComplete: { N1: stN1.complete, N2: stN2.complete },
+    winners,
+  };
+}
+
+// Giai slot (N1T1, N1#2, PO-01W, ...) thanh doi that cho 1 cap, roi ghi
+// xuong bang pairings de cac action khac doc duoc doi dung.
+async function resolvePairingTeams(pairingId: string): Promise<{ teamA: number | null; teamB: number | null }> {
+  const ctx = await buildCtx();
+  const def = PAIRING_DEFS.find((d) => d.id === pairingId);
+  if (!def) return { teamA: null, teamB: null };
+  const teamA = resolveSlot(def.slotA, ctx);
+  const teamB = resolveSlot(def.slotB, ctx);
+  await query(`UPDATE pairings SET team_a_id=$1, team_b_id=$2 WHERE id=$3`, [teamA, teamB, pairingId]);
+  return { teamA, teamB };
+}
+
+function resolveSlot(slot: string, ctx: Ctx): number | null {
+  if (slot === 'N1T1') return ctx.branchTeams.N1[0] ?? null;
+  if (slot === 'N1T2') return ctx.branchTeams.N1[1] ?? null;
+  if (slot === 'N1T3') return ctx.branchTeams.N1[2] ?? null;
+  if (slot === 'N2T1') return ctx.branchTeams.N2[0] ?? null;
+  if (slot === 'N2T2') return ctx.branchTeams.N2[1] ?? null;
+  if (slot === 'N1#1' || slot === 'N1#2' || slot === 'N1#3') {
+    if (!ctx.branchComplete.N1) return null;
+    const k = Number(slot.slice(3));
+    return ctx.standings.N1[k - 1]?.team_id ?? null;
+  }
+  if (slot === 'N2#1' || slot === 'N2#2') {
+    if (!ctx.branchComplete.N2) return null;
+    const k = Number(slot.slice(3));
+    return ctx.standings.N2[k - 1]?.team_id ?? null;
+  }
+  if (slot.endsWith('W')) return ctx.winners[slot.slice(0, -1)] ?? null;
+  return null;
+}
+
+function computeStandings(
+  branch: 'N1' | 'N2',
+  branchTeamIds: number[],
+  pairings: DbPairing[],
+  matchesByPairing: Map<string, DbMatch[]>,
+): { rows: StandingRow[]; complete: boolean } {
+  const rows: StandingRow[] = branchTeamIds.map((id) => ({
+    team_id: id,
+    team_name: `Đội ${id}`,
+    branch,
+    played: 0,
+    won: 0,
+    lost: 0,
+    points_for: 0,
+    points_against: 0,
+    diff: 0,
+  }));
+  const byId = new Map(rows.map((r) => [r.team_id, r]));
+  let complete = true;
+  for (const p of pairings) {
+    if (p.branch !== branch) continue;
+    const ms = matchesByPairing.get(p.id) ?? [];
+    const m4 = ms.find((m) => m.match_no === 4);
+    const finished = m4?.status === 'finished';
+    if (!finished) {
+      complete = false;
+      continue;
+    }
+    const carried = carriedFor(ms);
+    const a = p.team_a_id;
+    const b = p.team_b_id;
+    if (!a || !b) continue;
+    const ra = byId.get(a);
+    const rb = byId.get(b);
+    if (!ra || !rb) continue;
+    ra.played += 1;
+    rb.played += 1;
+    if (p.winner_team_id === a) { ra.won += 1; rb.lost += 1; }
+    else if (p.winner_team_id === b) { rb.won += 1; ra.lost += 1; }
+    for (const m of ms) {
+      const d = displayScore(m, carried);
+      if (d.a == null || d.b == null) continue;
+      ra.points_for += d.a;
+      ra.points_against += d.b;
+      rb.points_for += d.b;
+      rb.points_against += d.a;
+    }
+  }
+  for (const r of rows) r.diff = r.points_for - r.points_against;
+  rows.sort((x, y) => y.won - x.won || y.diff - x.diff || y.points_for - x.points_for || x.team_id - y.team_id);
+  return { rows, complete };
+}
+
+// Tinh gio du kien theo mo hinh 2 san, dua tren gio ket thuc that khi co.
+function computeProjected(pairings: DbPairing[], matchesByPairing: Map<string, DbMatch[]>): Map<string, { start: string; end: string }> {
+  const out = new Map<string, { start: string; end: string }>();
+  const REF = TOURNAMENT.matchRefMinutes * 60 * 1000;
+  let tieStart = new Date(TOURNAMENT.startISO).getTime();
+  for (const def of PAIRING_DEFS) {
+    const ms = matchesByPairing.get(def.id) ?? [];
+    const byNo = new Map(ms.map((m) => [m.match_no, m]));
+    const dur = (no: number): number => {
+      const m = byNo.get(no);
+      if (!m) return REF;
+      if (m.status === 'finished' && m.duration_seconds != null) return m.duration_seconds * 1000;
+      if (m.status === 'live' && m.started_at) return REF;
+      return REF;
+    };
+    const endOf = (no: number): number => {
+      const m = byNo.get(no);
+      if (m?.status === 'finished' && m.ended_at) return new Date(m.ended_at).getTime();
+      return 0;
+    };
+    const startOf = (no: number): number => {
+      const m = byNo.get(no);
+      if (m?.started_at && (m.status === 'live' || m.status === 'finished')) return new Date(m.started_at).getTime();
+      return 0;
+    };
+    // Tran 1 + 2 song song.
+    const s1 = startOf(1) || tieStart;
+    const s2 = startOf(2) || tieStart;
+    const e1 = endOf(1) || s1 + dur(1);
+    const e2 = endOf(2) || s2 + dur(2);
+    const s3 = startOf(3) || Math.max(e1, e2) + TOURNAMENT.breakMinutes * 60 * 1000;
+    const e3 = endOf(3) || s3 + dur(3);
+    const s4 = startOf(4) || e3 + TOURNAMENT.breakBeforeDeciderMinutes * 60 * 1000;
+    const e4 = endOf(4) || s4 + dur(4);
+    out.set(`${def.id}-M1`, { start: new Date(s1).toISOString(), end: new Date(e1).toISOString() });
+    out.set(`${def.id}-M2`, { start: new Date(s2).toISOString(), end: new Date(e2).toISOString() });
+    out.set(`${def.id}-M3`, { start: new Date(s3).toISOString(), end: new Date(e3).toISOString() });
+    out.set(`${def.id}-M4`, { start: new Date(s4).toISOString(), end: new Date(e4).toISOString() });
+    tieStart = e4 + TOURNAMENT.breakMinutes * 60 * 1000;
+  }
+  return out;
+}
+
+export async function assembleState(): Promise<FullState> {
+  await seedIfEmpty();
+  const ctx = await buildCtx();
+  const { players, teams, pairings, matchesByPairing } = ctx;
+  const { rows: drawEvents } = await query<DbDrawEvent>(`SELECT * FROM draw_events ORDER BY id`);
+  const stN1 = { rows: ctx.standings.N1, complete: ctx.branchComplete.N1 };
+  const stN2 = { rows: ctx.standings.N2, complete: ctx.branchComplete.N2 };
+  const projected = computeProjected(pairings, matchesByPairing);
+
+  const pairingStates: PairingState[] = PAIRING_DEFS.map((def) => {
+    const p = pairings.find((x) => x.id === def.id)!;
+    const ms = (matchesByPairing.get(def.id) ?? []).sort((a, b) => a.match_no - b.match_no);
+    const carried = carriedFor(ms);
+    let teamA = p.team_a_id;
+    let teamB = p.team_b_id;
+    if (def.stage === 'branch') {
+      // Cap nhanh: doi lay tu slot N1T1/N1T2/N1T3, N2T1/N2T2.
+      teamA = resolveSlot(def.slotA, ctx);
+      teamB = resolveSlot(def.slotB, ctx);
+    } else {
+      teamA = resolveSlot(def.slotA, ctx);
+      teamB = resolveSlot(def.slotB, ctx);
+    }
+    const matchStates: MatchState[] = ms.map((m) => {
+      const d = displayScore(m, carried);
+      const md = MATCH_DEFS.find((x) => x.no === m.match_no)!;
+      const pa = playerOf(players, teamA, md.posA);
+      const pb = playerOf(players, teamB, md.posB);
+      const proj = projected.get(m.id);
+      return {
+        id: m.id,
+        pairing_id: m.pairing_id,
+        match_no: m.match_no,
+        court: m.court,
+        score_a: d.a,
+        score_b: d.b,
+        own_a: m.score_a,
+        own_b: m.score_b,
+        carried_a: m.match_no === 4 ? carried.a : 0,
+        carried_b: m.match_no === 4 ? carried.b : 0,
+        status: m.status as MatchState['status'],
+        started_at: m.started_at,
+        ended_at: m.ended_at,
+        duration_seconds: m.duration_seconds,
+        projected_start: proj?.start ?? null,
+        projected_end: proj?.end ?? null,
+        player_a: pa?.name ?? null,
+        player_b: pb?.name ?? null,
+      };
+    });
+    return {
+      id: def.id,
+      stage: def.stage,
+      branch: def.branch,
+      label: def.label,
+      team_a_id: teamA,
+      team_b_id: teamB,
+      team_a_name: teamName(teamA),
+      team_b_name: teamName(teamB),
+      winner_team_id: p.winner_team_id,
+      matches: matchStates,
+    };
+  });
+
+  const teamStates: Team[] = teams.map((t) => ({
+    id: t.id,
+    name: t.name,
+    branch: t.branch as Team['branch'],
+    members: players
+      .filter((p) => p.team_id === t.id)
+      .map((p) => ({ id: p.id, name: p.name, position: p.position as Position, is_official: p.is_official, team_id: p.team_id })),
+  }));
+
+  const counts = { A: 0, B1: 0, B2: 0 } as Record<Position, number>;
+  for (const e of drawEvents) counts[e.round as Position] = (counts[e.round as Position] ?? 0) + 1;
+  let blocked: string | null = null;
+  const short: string[] = [];
+  for (const pos of DRAW_ROUNDS) {
+    const n = players.filter((p) => p.position === pos && p.is_official).length;
+    if (n < 5) short.push(`${pos === 'Nu' ? 'Nữ' : pos} mới có ${n}/5 chính thức`);
+  }
+  if (short.length > 0) blocked = `Chưa đủ VĐV chính thức để bốc thăm: ${short.join('; ')}.`;
+  const done = DRAW_ROUNDS.every((r) => counts[r] >= 5);
+  let currentRound: Position | null = null;
+  if (!done) currentRound = DRAW_ROUNDS.find((r) => counts[r] < 5) ?? null;
+
+  const drawEventsOut = drawEvents.map((e) => {
+    const pl = players.find((p) => p.id === e.player_id);
+    const woman = players.find((p) => p.team_id === e.team_id && p.position === 'Nu');
+    return {
+      id: e.id,
+      round: e.round as Position,
+      turn: e.turn,
+      team_id: e.team_id,
+      player_id: e.player_id,
+      player_name: pl?.name ?? '?',
+      woman_name: woman?.name ?? `Đội ${e.team_id}`,
+      created_at: e.created_at,
+    };
+  });
+
+  return {
+    meta: { referee: TOURNAMENT.referee, start_iso: TOURNAMENT.startISO, date_label: TOURNAMENT.dateLabel },
+    players: players.map((p) => ({ id: p.id, name: p.name, position: p.position as Position, is_official: p.is_official, team_id: p.team_id })),
+    teams: teamStates,
+    pairings: pairingStates,
+    draw_events: drawEventsOut,
+    standings: [...stN1.rows, ...stN2.rows],
+    draw_status: { round: currentRound, turn: currentRound ? counts[currentRound] + 1 : 0, done, blocked_reason: blocked, counts },
+    db_mode: getDbMode(),
+  };
+}
+
+// --- Helpers cho action ---
+async function getMatch(matchId: string): Promise<DbMatch> {
+  const { rows } = await query<DbMatch>(`SELECT * FROM matches WHERE id = $1`, [matchId]);
+  if (!rows[0]) throw err('Không tìm thấy trận đấu.');
+  return rows[0];
+}
+async function getPairingMatches(pairingId: string): Promise<DbMatch[]> {
+  const { rows } = await query<DbMatch>(`SELECT * FROM matches WHERE pairing_id = $1 ORDER BY match_no`, [pairingId]);
+  return rows;
+}
+async function getPlayer(playerId: number): Promise<DbPlayer> {
+  const { rows } = await query<DbPlayer>(`SELECT * FROM players WHERE id = $1`, [playerId]);
+  if (!rows[0]) throw err('Không tìm thấy vận động viên.');
+  return rows[0];
+}
+
+// Sau moi lan doi diem: danh gia lai tran 4 (thang/mo lai) + doi thang cap.
+// Chi mo lai tran da ket thuc do dat moc thang (finished_by='win'); tran
+// trong tai ket thuc tay (finished_by='manual') duoc giu nguyen.
+async function reevaluatePairing(pairingId: string): Promise<void> {
+  const ms = await getPairingMatches(pairingId);
+  const m4 = ms.find((m) => m.match_no === 4);
+  if (!m4) return;
+  const carried = carriedFor(ms);
+  const d = displayScore(m4, carried);
+  const { rows } = await query<DbPairing>(`SELECT * FROM pairings WHERE id = $1`, [pairingId]);
+  const pairing = rows[0];
+  if (!pairing) return;
+  const { teamA, teamB } = await resolvePairingTeams(pairingId);
+  if (d.a != null && d.b != null) {
+    const win = isMatchWon(4, d.a, d.b);
+    // Tran mo lai tay (finished_by='reopened') thi khong tu ket thuc lai:
+    // trong tai se tu sua diem (bam -1 hoac nhap tay) roi chot lai.
+    if (win && m4.status !== 'finished' && m4.finished_by !== 'reopened') {
+      const ended = m4.ended_at ?? nowISO();
+      const dur = m4.started_at ? Math.max(0, Math.round((new Date(ended).getTime() - new Date(m4.started_at).getTime()) / 1000)) : null;
+      await query(`UPDATE matches SET status='finished', ended_at=$1, duration_seconds=$2, finished_by='win' WHERE id=$3`, [ended, dur, m4.id]);
+      m4.status = 'finished';
+    } else if (!win && m4.status === 'finished' && m4.finished_by === 'win') {
+      await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [m4.id]);
+      m4.status = 'live';
+    }
+    if (!pairing.winner_manual) {
+      if (m4.status === 'finished') {
+        const winner = win === 'a' ? teamA : win === 'b' ? teamB : d.a > d.b ? teamA : d.b > d.a ? teamB : null;
+        await query(`UPDATE pairings SET winner_team_id=$1 WHERE id=$2`, [winner, pairingId]);
+      } else {
+        await query(`UPDATE pairings SET winner_team_id=NULL WHERE id=$1`, [pairingId]);
+      }
+    }
+  }
+}
+
+function finishMatchFields(m: DbMatch): { ended: string; dur: number | null } {
+  const ended = nowISO();
+  const dur = m.started_at ? Math.max(0, Math.round((new Date(ended).getTime() - new Date(m.started_at).getTime()) / 1000)) : null;
+  return { ended, dur };
+}
+
+// --- ACTION ---
+export async function runAction(body: Record<string, unknown>): Promise<FullState> {
+  await seedIfEmpty();
+  const action = String(body.action ?? '');
+
+  switch (action) {
+    case 'drawNext': {
+      const state = await assembleState();
+      if (state.draw_status.blocked_reason) throw err(state.draw_status.blocked_reason);
+      if (state.draw_status.done) throw err('Đã bốc thăm đủ 15 lượt.');
+      const round = state.draw_status.round!;
+      const turn = state.draw_status.turn;
+      const teamId = turn; // Nu cua doi `turn` boc.
+      const { rows } = await query<DbPlayer>(
+        `SELECT * FROM players WHERE position=$1 AND is_official=TRUE AND team_id IS NULL ORDER BY id`,
+        [round],
+      );
+      if (rows.length === 0) throw err(`Không còn VĐV ${round} chưa xếp đội để bốc.`);
+      const picked = rows[Math.floor(Math.random() * rows.length)];
+      await query(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [teamId, nowISO(), picked.id]);
+      await query(
+        `INSERT INTO draw_events (round, turn, team_id, player_id, created_at) VALUES ($1,$2,$3,$4,$5)`,
+        [round, turn, teamId, picked.id, nowISO()],
+      );
+      return assembleState();
+    }
+
+    case 'redrawDraw': {
+      const eventId = Number(body.eventId);
+      if (!eventId) throw err('Thiếu lượt bốc cần bốc lại.');
+      const { rows } = await query<DbDrawEvent>(`SELECT * FROM draw_events WHERE id=$1`, [eventId]);
+      const ev = rows[0];
+      if (!ev) throw err('Không tìm thấy lượt bốc.');
+      const { rows: later } = await query<DbDrawEvent>(
+        `SELECT * FROM draw_events WHERE round=$1 AND turn > $2 ORDER BY turn DESC LIMIT 1`,
+        [ev.round, ev.turn],
+      );
+      const other = later[0];
+      if (!other) throw err('Đây là lượt bốc cuối cùng của vòng, không thể bốc lại.');
+      // Hoan doi 2 VDV giua 2 luot (ca doi va nhat ky).
+      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [other.team_id, ev.player_id]);
+      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [ev.team_id, other.player_id]);
+      await query(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [other.player_id, ev.id]);
+      await query(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [ev.player_id, other.id]);
+      return assembleState();
+    }
+
+    case 'swapPlayers': {
+      const aId = Number(body.playerAId);
+      const bId = Number(body.playerBId);
+      if (!aId || !bId || aId === bId) throw err('Chọn 2 vận động viên khác nhau để đổi chỗ.');
+      const a = await getPlayer(aId);
+      const b = await getPlayer(bId);
+      if (a.position !== b.position) throw err('Chỉ đổi chỗ 2 vận động viên cùng vị trí.');
+      if (!a.team_id || !b.team_id) throw err('Cả 2 vận động viên đều phải đang ở trong đội.');
+      if (a.team_id === b.team_id) throw err('2 vận động viên đang cùng 1 đội.');
+      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [b.team_id, a.id]);
+      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [a.team_id, b.id]);
+      // Nhat ky boc tham di theo VDV (doi qua gia tri tam -1).
+      await query(`UPDATE draw_events SET player_id=-1 WHERE player_id=$1`, [a.id]);
+      await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=$2`, [a.id, b.id]);
+      await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=-1`, [b.id]);
+      return assembleState();
+    }
+
+    case 'setTeamBranch': {
+      const teamId = Number(body.teamId);
+      const branch = body.branch === null ? null : String(body.branch);
+      if (!teamId || teamId < 1 || teamId > 5) throw err('Đội không hợp lệ.');
+      if (branch !== null && branch !== 'N1' && branch !== 'N2') throw err('Nhánh không hợp lệ.');
+      if (branch) {
+        const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM teams WHERE branch=$1`, [branch]);
+        const cur = await query<{ branch: string | null }>(`SELECT branch FROM teams WHERE id=$1`, [teamId]);
+        const already = cur.rows[0]?.branch === branch;
+        const cap = branch === 'N1' ? 3 : 2;
+        if (!already && Number(rows[0]?.c ?? 0) >= cap) throw err(`Nhánh ${branch === 'N1' ? '1' : '2'} chỉ có tối đa ${cap} đội.`);
+        // Khong doi nhanh khi nhanh do da co tran dau xong.
+        const { rows: done } = await query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM matches m JOIN pairings p ON p.id=m.pairing_id WHERE p.branch=$1 AND m.status='finished'`,
+          [branch],
+        );
+        if (Number(done[0]?.c ?? 0) > 0) throw err('Nhánh này đã có trận đấu xong, không đổi được nữa.');
+      }
+      await query(`UPDATE teams SET branch=$1 WHERE id=$2`, [branch, teamId]);
+      return assembleState();
+    }
+
+    case 'resetDraw': {
+      // Dat lai toan bo boc tham: xoa nhat ky + diem, tra nam ve chua xep doi,
+      // xoa nhanh, xoa doi thang cap, tra 32 tran ve chua dau.
+      await withClient(async (q) => {
+        await q(`DELETE FROM score_events`);
+        await q(`DELETE FROM draw_events`);
+        await q(`UPDATE players SET team_id=NULL, updated_at=$1 WHERE position <> 'Nu'`, [nowISO()]);
+        await q(`UPDATE teams SET branch=NULL`);
+        await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE, team_a_id=NULL, team_b_id=NULL`);
+        await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL`);
+      });
+      return assembleState();
+    }
+
+    case 'tapScore': {
+      const matchId = String(body.matchId ?? '');
+      const side = String(body.side ?? '');
+      const delta = Number(body.delta);
+      if (!matchId || (side !== 'a' && side !== 'b') || (delta !== 1 && delta !== -1)) throw err('Thao tác tính điểm không hợp lệ.');
+      const m = await getMatch(matchId);
+      if (m.status === 'finished' && delta === 1) throw err('Trận đã kết thúc, không cộng thêm được. Muốn sửa hãy mở lại trận.');
+      const ms = await getPairingMatches(m.pairing_id);
+      const carried = carriedFor(ms);
+      let own = m.score_a;
+      let ownB = m.score_b;
+      if (m.status === 'scheduled') {
+        // Bam diem la bat dau tran.
+        own = 0;
+        ownB = 0;
+      }
+      if (side === 'a') own = Math.max(0, (own ?? 0) + delta);
+      else ownB = Math.max(0, (ownB ?? 0) + delta);
+      const totalA = m.match_no === 4 ? own! + carried.a : own!;
+      const totalB = m.match_no === 4 ? ownB! + carried.b : ownB!;
+      const win = isMatchWon(m.match_no, totalA, totalB);
+      const started = m.started_at ?? nowISO();
+      if (m.status === 'finished' && delta === -1) {
+        // -1 mo lai tran da ket thuc.
+        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$4`, [own, ownB, started, matchId]);
+      } else if (win) {
+        const { ended, dur } = finishMatchFields({ ...m, started_at: started });
+        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='finished', started_at=$3, ended_at=$4, duration_seconds=$5, finished_by='win' WHERE id=$6`, [own, ownB, started, ended, dur, matchId]);
+      } else {
+        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, finished_by=NULL WHERE id=$4`, [own, ownB, started, matchId]);
+      }
+      await query(`INSERT INTO score_events (match_id, delta_a, delta_b, created_at) VALUES ($1,$2,$3,$4)`, [
+        matchId, side === 'a' ? delta : 0, side === 'b' ? delta : 0, nowISO(),
+      ]);
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'undoLastPoint': {
+      const matchId = String(body.matchId ?? '');
+      const m = await getMatch(matchId);
+      const { rows } = await query<{ id: number; delta_a: number; delta_b: number }>(
+        `SELECT * FROM score_events WHERE match_id=$1 ORDER BY id DESC LIMIT 1`,
+        [matchId],
+      );
+      const last = rows[0];
+      if (!last) throw err('Không còn điểm nào để hoàn tác.');
+      const ownA = Math.max(0, (m.score_a ?? 0) - last.delta_a);
+      const ownB = Math.max(0, (m.score_b ?? 0) - last.delta_b);
+      await query(`DELETE FROM score_events WHERE id=$1`, [last.id]);
+      const wasFinished = m.status === 'finished';
+      await query(
+        `UPDATE matches SET score_a=$1, score_b=$2, status=$3, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$4`,
+        [ownA, ownB, wasFinished ? 'live' : m.status, matchId],
+      );
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'setContentScore': {
+      const matchId = String(body.matchId ?? '');
+      const rawA = body.scoreA;
+      const rawB = body.scoreB;
+      const m = await getMatch(matchId);
+      if (rawA === null && rawB === null) {
+        // Xoa trang diem -> tran ve chua dau.
+        await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
+        await query(`DELETE FROM score_events WHERE match_id=$1`, [matchId]);
+        await reevaluatePairing(m.pairing_id);
+        return assembleState();
+      }
+      const totalA = Number(rawA);
+      const totalB = Number(rawB);
+      if (!Number.isInteger(totalA) || !Number.isInteger(totalB) || totalA < 0 || totalB < 0) throw err('Điểm phải là số nguyên không âm.');
+      const ms = await getPairingMatches(m.pairing_id);
+      const carried = carriedFor(ms);
+      let ownA = totalA;
+      let ownB = totalB;
+      if (m.match_no === 4) {
+        if (totalA < carried.a || totalB < carried.b) throw err(`Điểm trận 4 không thể nhỏ hơn điểm gốc ${carried.a}–${carried.b}.`);
+        ownA = totalA - carried.a;
+        ownB = totalB - carried.b;
+      }
+      const win = isMatchWon(m.match_no, totalA, totalB);
+      const started = m.started_at ?? nowISO();
+      if (win) {
+        const { ended, dur } = finishMatchFields({ ...m, started_at: started });
+        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='finished', started_at=$3, ended_at=$4, duration_seconds=$5, finished_by='win' WHERE id=$6`, [ownA, ownB, started, ended, dur, matchId]);
+      } else {
+        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$4`, [ownA, ownB, started, matchId]);
+      }
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'startMatch': {
+      const matchId = String(body.matchId ?? '');
+      const m = await getMatch(matchId);
+      if (m.status === 'finished') throw err('Trận đã kết thúc.');
+      const ownA = m.score_a ?? 0;
+      const ownB = m.score_b ?? 0;
+      await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3 WHERE id=$4`, [
+        ownA, ownB, m.started_at ?? nowISO(), matchId,
+      ]);
+      return assembleState();
+    }
+
+    case 'endMatch': {
+      const matchId = String(body.matchId ?? '');
+      const m = await getMatch(matchId);
+      if (m.status === 'finished') throw err('Trận đã kết thúc rồi.');
+      if (m.status === 'scheduled') throw err('Trận chưa bắt đầu.');
+      const totalA = m.score_a ?? 0;
+      const totalB = m.score_b ?? 0;
+      if (totalA === totalB) throw err('Không thể kết thúc khi đang hòa. Hãy nhập điểm trước.');
+      const { ended, dur } = finishMatchFields(m);
+      await query(`UPDATE matches SET status='finished', ended_at=$1, duration_seconds=$2, finished_by='manual' WHERE id=$3`, [ended, dur, matchId]);
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'reopenMatch': {
+      // Mo lai tran da ket thuc nham, giu nguyen diem. Danh dau 'reopened'
+      // de reevaluate khong tu ket thuc lai ngay; trong tai sua diem roi chot.
+      const matchId = String(body.matchId ?? '');
+      const m = await getMatch(matchId);
+      if (m.status !== 'finished') throw err('Trận chưa kết thúc.');
+      await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by='reopened' WHERE id=$1`, [matchId]);
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'setMatchTimes': {
+      const matchId = String(body.matchId ?? '');
+      const startedAt = body.startedAt ? String(body.startedAt) : null;
+      const endedAt = body.endedAt ? String(body.endedAt) : null;
+      if (startedAt && Number.isNaN(new Date(startedAt).getTime())) throw err('Giờ bắt đầu không hợp lệ.');
+      if (endedAt && Number.isNaN(new Date(endedAt).getTime())) throw err('Giờ kết thúc không hợp lệ.');
+      if (startedAt && endedAt && new Date(endedAt) < new Date(startedAt)) throw err('Giờ kết thúc phải sau giờ bắt đầu.');
+      const m = await getMatch(matchId);
+      const dur = startedAt && endedAt ? Math.max(0, Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000)) : null;
+      await query(`UPDATE matches SET started_at=$1, ended_at=$2, duration_seconds=$3 WHERE id=$4`, [startedAt, endedAt, dur, matchId]);
+      return assembleState();
+    }
+
+    case 'resetMatch': {
+      const matchId = String(body.matchId ?? '');
+      const m = await getMatch(matchId);
+      await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
+      await query(`DELETE FROM score_events WHERE match_id=$1`, [matchId]);
+      await reevaluatePairing(m.pairing_id);
+      return assembleState();
+    }
+
+    case 'resetPairing': {
+      const pairingId = String(body.pairingId ?? '');
+      const ms = await getPairingMatches(pairingId);
+      if (ms.length === 0) throw err('Không tìm thấy cặp đấu.');
+      await withClient(async (q) => {
+        for (const mm of ms) {
+          await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [mm.id]);
+          await q(`DELETE FROM score_events WHERE match_id=$1`, [mm.id]);
+        }
+        await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE WHERE id=$1`, [pairingId]);
+      });
+      return assembleState();
+    }
+
+    case 'setPairingWinner': {
+      const pairingId = String(body.pairingId ?? '');
+      const teamId = body.teamId === null || body.teamId === undefined ? null : Number(body.teamId);
+      const { rows } = await query<DbPairing>(`SELECT * FROM pairings WHERE id=$1`, [pairingId]);
+      const p = rows[0];
+      if (!p) throw err('Không tìm thấy cặp đấu.');
+      if (teamId === null) {
+        // Xoa chon tay -> cho chay lai theo tran 4 (neu tran 4 da xong).
+        const ms = await getPairingMatches(pairingId);
+        const m4 = ms.find((x) => x.match_no === 4);
+        const carried = carriedFor(ms);
+        const { teamA, teamB } = await resolvePairingTeams(pairingId);
+        let backfill: number | null = null;
+        if (m4 && m4.status === 'finished') {
+          const d = displayScore(m4, carried);
+          const win = d.a != null && d.b != null ? isMatchWon(4, d.a, d.b) : null;
+          backfill = win === 'a' ? teamA : win === 'b' ? teamB : null;
+        }
+        await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=FALSE WHERE id=$2`, [backfill, pairingId]);
+      } else {
+        const { teamA, teamB } = await resolvePairingTeams(pairingId);
+        if (teamId !== teamA && teamId !== teamB) throw err('Đội thắng phải là 1 trong 2 đội của cặp đấu.');
+        await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=TRUE WHERE id=$2`, [teamId, pairingId]);
+      }
+      return assembleState();
+    }
+
+    case 'renamePlayer': {
+      const playerId = Number(body.playerId);
+      const name = String(body.name ?? '').trim();
+      if (!playerId || !name) throw err('Tên vận động viên không được để trống.');
+      await getPlayer(playerId);
+      await query(`UPDATE players SET name=$1, updated_at=$2 WHERE id=$3`, [name, nowISO(), playerId]);
+      return assembleState();
+    }
+
+    case 'changePosition': {
+      const playerId = Number(body.playerId);
+      const position = String(body.position ?? '');
+      if (!POSITIONS.includes(position as Position)) throw err('Vị trí không hợp lệ.');
+      const p = await getPlayer(playerId);
+      if (p.team_id) throw err('Vận động viên đã xếp đội, không đổi được vị trí.');
+      await query(`UPDATE players SET position=$1, updated_at=$2 WHERE id=$3`, [position, nowISO(), playerId]);
+      return assembleState();
+    }
+
+    case 'addPlayer': {
+      const name = String(body.name ?? '').trim();
+      const position = String(body.position ?? '');
+      if (!name) throw err('Tên vận động viên không được để trống.');
+      if (!POSITIONS.includes(position as Position)) throw err('Vị trí không hợp lệ.');
+      const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM players WHERE position=$1 AND is_official=TRUE`, [position]);
+      const isOfficial = Number(rows[0]?.c ?? 0) < 5;
+      const { rows: ins } = await query<{ id: number }>(
+        `INSERT INTO players (name, position, is_official, team_id, created_at, updated_at) VALUES ($1,$2,$3,NULL,$4,$4) RETURNING id`,
+        [name, position, isOfficial, nowISO()],
+      );
+      void ins;
+      return assembleState();
+    }
+
+    case 'replacePlayer': {
+      // Thay 1 chinh thuc bang du bi (cung vi tri) hoac ten moi, giu nguyen doi.
+      const playerId = Number(body.playerId);
+      const replacementId = body.replacementId ? Number(body.replacementId) : null;
+      const newName = body.newName ? String(body.newName).trim() : '';
+      const p = await getPlayer(playerId);
+      if (!p.is_official || !p.team_id) throw err('Chỉ thay được vận động viên chính thức đang ở trong đội.');
+      if (replacementId) {
+        const rep = await getPlayer(replacementId);
+        if (rep.position !== p.position) throw err('Người thay phải cùng vị trí.');
+        if (rep.is_official || rep.team_id) throw err('Người thay phải là dự bị chưa xếp đội.');
+        await query(`UPDATE players SET is_official=TRUE, team_id=$1, updated_at=$2 WHERE id=$3`, [p.team_id, nowISO(), rep.id]);
+        await query(`UPDATE players SET is_official=FALSE, team_id=NULL, updated_at=$1 WHERE id=$2`, [nowISO(), p.id]);
+        // Nhat ky boc tham di theo nguoi moi vao doi.
+        await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=$2`, [rep.id, p.id]);
+      } else if (newName) {
+        const { rows: nid } = await query<{ id: number }>(
+          `INSERT INTO players (name, position, is_official, team_id, created_at, updated_at) VALUES ($1,$2,TRUE,$3,$4,$4) RETURNING id`,
+          [newName, p.position, p.team_id, nowISO()],
+        );
+        await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=$2`, [nid[0]?.id ?? -1, p.id]);
+        await query(`UPDATE players SET is_official=FALSE, team_id=NULL, updated_at=$1 WHERE id=$2`, [nowISO(), p.id]);
+      } else {
+        throw err('Chọn dự bị hoặc nhập tên mới để thay.');
+      }
+      return assembleState();
+    }
+
+    case 'deletePlayer': {
+      const playerId = Number(body.playerId);
+      const p = await getPlayer(playerId);
+      if (p.team_id) throw err('Vận động viên đang ở trong đội. Hãy đổi chỗ hoặc đặt lại bốc thăm trước khi xóa.');
+      const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM draw_events WHERE player_id=$1`, [playerId]);
+      if (Number(rows[0]?.c ?? 0) > 0) throw err('Vận động viên đã có lượt bốc thăm. Hãy đặt lại bốc thăm trước khi xóa.');
+      await query(`DELETE FROM players WHERE id=$1`, [playerId]);
+      return assembleState();
+    }
+
+    default:
+      throw err(`Action không hỗ trợ: ${action}`);
+  }
+}

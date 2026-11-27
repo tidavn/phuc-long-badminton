@@ -1,0 +1,195 @@
+// Lop truy cap database.
+// Production (Vercel): dung Postgres that qua POSTGRES_URL (Vercel Postgres)
+// hoac DATABASE_URL. Khong co URL ma chay production -> bao loi ro rang,
+// khong tu dung bo nho am tham (se mat du lieu tren serverless).
+// Local/dev khong co URL: dung pg-mem (Postgres ao trong bo nho) de kiem
+// thu day du bang cung ma SQL. Chi dung cho dev.
+import { Pool } from 'pg';
+import { PAIRING_DEFS, MATCH_DEFS, SEED_PLAYERS, TOURNAMENT } from './tournament';
+
+export type DbMode = 'postgres' | 'memory';
+
+export function getDbMode(): DbMode {
+  return process.env.POSTGRES_URL || process.env.DATABASE_URL ? 'postgres' : 'memory';
+}
+
+let pgPool: Pool | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let memClient: any = null;
+
+async function getMemClient() {
+  if (memClient) return memClient;
+  const { newDb } = await import('pg-mem');
+  const db = newDb();
+  const adapter = db.adapters.createPg();
+  memClient = new adapter.Client();
+  await memClient.connect();
+  return memClient;
+}
+
+export function assertDbConfigured() {
+  // Production bat buoc Postgres that, tru khi dat ALLOW_MEMORY_DB=1
+  // (chi dung de kiem thu local bang `next start`; khong dung tren Vercel).
+  if (
+    process.env.NODE_ENV === 'production' &&
+    getDbMode() === 'memory' &&
+    process.env.ALLOW_MEMORY_DB !== '1'
+  ) {
+    throw new Error('Chưa cấu hình database. Hãy tạo Vercel Postgres và gắn biến POSTGRES_URL cho project.');
+  }
+}
+
+export async function query<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<{ rows: T[] }> {
+  assertDbConfigured();
+  if (getDbMode() === 'postgres') {
+    if (!pgPool) {
+      pgPool = new Pool({
+        connectionString: process.env.POSTGRES_URL || process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false },
+        max: 5,
+      });
+    }
+    const res = await pgPool.query(text, params as never[]);
+    return { rows: res.rows as T[] };
+  }
+  const client = await getMemClient();
+  const res = await client.query(text, params as never[]);
+  return { rows: res.rows as T[] };
+}
+
+// Chay nhieu cau lenh tren 1 ket noi (de dung transaction khi can).
+export async function withClient<T>(fn: (q: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>) => Promise<T>): Promise<T> {
+  assertDbConfigured();
+  if (getDbMode() === 'postgres') {
+    if (!pgPool) {
+      pgPool = new Pool({
+        connectionString: process.env.POSTGRES_URL || process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false },
+        max: 5,
+      });
+    }
+    const client = await pgPool.connect();
+    try {
+      const q = async (text: string, params: unknown[] = []) => {
+        const res = await client.query(text, params as never[]);
+        return { rows: res.rows as Record<string, unknown>[] };
+      };
+      return await fn(q);
+    } finally {
+      client.release();
+    }
+  }
+  const client = await getMemClient();
+  const q = async (text: string, params: unknown[] = []) => {
+    const res = await client.query(text, params as never[]);
+    return { rows: res.rows as Record<string, unknown>[] };
+  };
+  return await fn(q);
+}
+
+export function nowISO(): string {
+  return new Date().toISOString();
+}
+
+// pg-mem loi khi chay lai CREATE TABLE IF NOT EXISTS tren bang da co
+// (parse lai constraint), nen chi tao schema 1 lan moi tien trinh.
+// Tren Postgres that, IF NOT EXISTS la idempotent nen co chay lai cung an toan.
+let schemaReady = false;
+export async function ensureSchema(): Promise<void> {
+  if (schemaReady) return;
+  await query(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  await query(`CREATE TABLE IF NOT EXISTS teams (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    branch TEXT
+  )`);
+  await query(`CREATE TABLE IF NOT EXISTS players (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    position TEXT NOT NULL,
+    is_official BOOLEAN NOT NULL DEFAULT TRUE,
+    team_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  await query(`CREATE TABLE IF NOT EXISTS pairings (
+    id TEXT PRIMARY KEY,
+    stage TEXT NOT NULL,
+    branch TEXT,
+    team_a_id INTEGER,
+    team_b_id INTEGER,
+    winner_team_id INTEGER,
+    winner_manual BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TEXT NOT NULL
+  )`);
+  await query(`CREATE TABLE IF NOT EXISTS matches (
+    id TEXT PRIMARY KEY,
+    pairing_id TEXT NOT NULL,
+    match_no INTEGER NOT NULL,
+    court INTEGER NOT NULL,
+    score_a INTEGER,
+    score_b INTEGER,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    started_at TEXT,
+    ended_at TEXT,
+    duration_seconds INTEGER,
+    finished_by TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  await query(`CREATE TABLE IF NOT EXISTS draw_events (
+    id SERIAL PRIMARY KEY,
+    round TEXT NOT NULL,
+    turn INTEGER NOT NULL,
+    team_id INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  await query(`CREATE TABLE IF NOT EXISTS score_events (
+    id SERIAL PRIMARY KEY,
+    match_id TEXT NOT NULL,
+    delta_a INTEGER NOT NULL DEFAULT 0,
+    delta_b INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`);
+  schemaReady = true;
+}
+
+// Seed du lieu ban dau — chi khi bang players dang trong.
+export async function seedIfEmpty(): Promise<boolean> {
+  await ensureSchema();
+  const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM players`);
+  if (Number(rows[0]?.c ?? 0) > 0) return false;
+
+  const now = nowISO();
+  await query(`INSERT INTO meta (key, value) VALUES ('referee', $1), ('start_iso', $2), ('date_label', $3)`, [
+    TOURNAMENT.referee,
+    TOURNAMENT.startISO,
+    TOURNAMENT.dateLabel,
+  ]);
+  for (let i = 1; i <= 5; i++) {
+    await query(`INSERT INTO teams (id, name, branch) VALUES ($1, $2, NULL)`, [i, `Đội ${i}`]);
+  }
+  for (const p of SEED_PLAYERS) {
+    await query(
+      `INSERT INTO players (name, position, is_official, team_id, created_at, updated_at) VALUES ($1, $2, TRUE, $3, $4, $4)`,
+      [p.name, p.position, p.teamId, now],
+    );
+  }
+  for (const d of PAIRING_DEFS) {
+    await query(
+      `INSERT INTO pairings (id, stage, branch, team_a_id, team_b_id, winner_team_id, created_at) VALUES ($1, $2, $3, NULL, NULL, NULL, $4)`,
+      [d.id, d.stage, d.branch, now],
+    );
+    for (const m of MATCH_DEFS) {
+      const court = m.no === 1 ? 1 : m.no === 2 ? 2 : 1;
+      await query(
+        `INSERT INTO matches (id, pairing_id, match_no, court, score_a, score_b, status, started_at, ended_at, duration_seconds, created_at) VALUES ($1, $2, $3, $4, NULL, NULL, 'scheduled', NULL, NULL, NULL, $5)`,
+        [`${d.id}-M${m.no}`, d.id, m.no, court, now],
+      );
+    }
+  }
+  return true;
+}
