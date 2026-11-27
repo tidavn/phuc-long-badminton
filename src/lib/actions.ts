@@ -198,18 +198,29 @@ function computeStandings(
 // Gio that (da dau/dang dau) duoc kep vao de cac tran sau doi theo.
 function computeProjected(pairings: DbPairing[], matchesByPairing: Map<string, DbMatch[]>): Map<string, { start: string; end: string; court: number }> {
   const REF = TOURNAMENT.matchRefMinutes * 60 * 1000;
+  // Chi nhan gio that trong ngay thi dau (05/12): diem/gio thu truoc ngay
+  // thi dau khong duoc keo lich lech — tran do dung 15 phut tham chieu.
+  const dayStartMs = new Date(`${TOURNAMENT.startISO.slice(0, 10)}T00:00:00+07:00`).getTime();
+  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+  const inDay = (iso: string | null): number | null => {
+    if (!iso) return null;
+    const t = new Date(iso).getTime();
+    return t >= dayStartMs && t < dayEndMs ? t : null;
+  };
   const inputs: SchedInput[] = [];
   for (const def of PAIRING_DEFS) {
     const ms = matchesByPairing.get(def.id) ?? [];
     for (const m of ms) {
-      const dur = m.status === 'finished' && m.duration_seconds != null ? m.duration_seconds * 1000 : REF;
+      const startedAtMs = inDay(m.started_at);
+      const endedAtMs = inDay(m.ended_at);
+      const dur = m.status === 'finished' && m.duration_seconds != null && startedAtMs != null ? m.duration_seconds * 1000 : REF;
       inputs.push({
         id: m.id,
         pairingId: def.id,
         matchNo: m.match_no,
         durationMs: dur,
-        startedAtMs: m.started_at ? new Date(m.started_at).getTime() : null,
-        endedAtMs: m.ended_at ? new Date(m.ended_at).getTime() : null,
+        startedAtMs,
+        endedAtMs,
       });
     }
   }
