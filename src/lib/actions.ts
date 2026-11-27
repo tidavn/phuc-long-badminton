@@ -7,12 +7,14 @@ import {
   MATCH_DEFS,
   POSITIONS,
   TOURNAMENT,
+  computeSlotSchedule,
   isMatchWon,
   isFinalPairing,
   type FullState,
   type MatchState,
   type PairingState,
   type Position,
+  type SchedInput,
   type StandingRow,
   type Team,
 } from './tournament';
@@ -191,47 +193,27 @@ function computeStandings(
   return { rows, complete };
 }
 
-// Tinh gio du kien theo mo hinh 2 san, dua tren gio ket thuc that khi co.
-function computeProjected(pairings: DbPairing[], matchesByPairing: Map<string, DbMatch[]>): Map<string, { start: string; end: string }> {
-  const out = new Map<string, { start: string; end: string }>();
+// Tinh gio du kien theo lich dan xen (slot): 2 san song song, VDV duoc nghi
+// (25' o vong nhanh/ban ket, 15' o play-off/chung ket, 10' truoc tran Dua).
+// Gio that (da dau/dang dau) duoc kep vao de cac tran sau doi theo.
+function computeProjected(pairings: DbPairing[], matchesByPairing: Map<string, DbMatch[]>): Map<string, { start: string; end: string; court: number }> {
   const REF = TOURNAMENT.matchRefMinutes * 60 * 1000;
-  let tieStart = new Date(TOURNAMENT.startISO).getTime();
+  const inputs: SchedInput[] = [];
   for (const def of PAIRING_DEFS) {
     const ms = matchesByPairing.get(def.id) ?? [];
-    const byNo = new Map(ms.map((m) => [m.match_no, m]));
-    const dur = (no: number): number => {
-      const m = byNo.get(no);
-      if (!m) return REF;
-      if (m.status === 'finished' && m.duration_seconds != null) return m.duration_seconds * 1000;
-      if (m.status === 'live' && m.started_at) return REF;
-      return REF;
-    };
-    const endOf = (no: number): number => {
-      const m = byNo.get(no);
-      if (m?.status === 'finished' && m.ended_at) return new Date(m.ended_at).getTime();
-      return 0;
-    };
-    const startOf = (no: number): number => {
-      const m = byNo.get(no);
-      if (m?.started_at && (m.status === 'live' || m.status === 'finished')) return new Date(m.started_at).getTime();
-      return 0;
-    };
-    // Tran 1 + 2 song song.
-    const s1 = startOf(1) || tieStart;
-    const s2 = startOf(2) || tieStart;
-    const e1 = endOf(1) || s1 + dur(1);
-    const e2 = endOf(2) || s2 + dur(2);
-    const s3 = startOf(3) || Math.max(e1, e2) + TOURNAMENT.breakMinutes * 60 * 1000;
-    const e3 = endOf(3) || s3 + dur(3);
-    const s4 = startOf(4) || e3 + TOURNAMENT.breakBeforeDeciderMinutes * 60 * 1000;
-    const e4 = endOf(4) || s4 + dur(4);
-    out.set(`${def.id}-M1`, { start: new Date(s1).toISOString(), end: new Date(e1).toISOString() });
-    out.set(`${def.id}-M2`, { start: new Date(s2).toISOString(), end: new Date(e2).toISOString() });
-    out.set(`${def.id}-M3`, { start: new Date(s3).toISOString(), end: new Date(e3).toISOString() });
-    out.set(`${def.id}-M4`, { start: new Date(s4).toISOString(), end: new Date(e4).toISOString() });
-    tieStart = e4 + TOURNAMENT.breakMinutes * 60 * 1000;
+    for (const m of ms) {
+      const dur = m.status === 'finished' && m.duration_seconds != null ? m.duration_seconds * 1000 : REF;
+      inputs.push({
+        id: m.id,
+        pairingId: def.id,
+        matchNo: m.match_no,
+        durationMs: dur,
+        startedAtMs: m.started_at ? new Date(m.started_at).getTime() : null,
+        endedAtMs: m.ended_at ? new Date(m.ended_at).getTime() : null,
+      });
+    }
   }
-  return out;
+  return computeSlotSchedule(inputs);
 }
 
 export async function assembleState(): Promise<FullState> {
@@ -260,14 +242,18 @@ export async function assembleState(): Promise<FullState> {
     const matchStates: MatchState[] = ms.map((m) => {
       const d = displayScore(m, carried);
       const md = MATCH_DEFS.find((x) => x.no === m.match_no)!;
-      const pa = playerOf(players, teamA, md.posA);
-      const pb = playerOf(players, teamB, md.posB);
+      // Cap doi: ca 2 ben deu dung cung cap (vi du tran 1 la B1+B2 gap B1+B2).
+      const pairNames = (teamId: number | null): string | null => {
+        const a = playerOf(players, teamId, md.pair[0]);
+        const b = playerOf(players, teamId, md.pair[1]);
+        return a && b ? `${a.name} + ${b.name}` : null;
+      };
       const proj = projected.get(m.id);
       return {
         id: m.id,
         pairing_id: m.pairing_id,
         match_no: m.match_no,
-        court: m.court,
+        court: proj?.court ?? m.court,
         score_a: d.a,
         score_b: d.b,
         own_a: m.score_a,
@@ -280,8 +266,8 @@ export async function assembleState(): Promise<FullState> {
         duration_seconds: m.duration_seconds,
         projected_start: proj?.start ?? null,
         projected_end: proj?.end ?? null,
-        player_a: pa?.name ?? null,
-        player_b: pb?.name ?? null,
+        pair_a: pairNames(teamA),
+        pair_b: pairNames(teamB),
       };
     });
     return {
@@ -490,6 +476,27 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         if (Number(done[0]?.c ?? 0) > 0) throw err('Nhánh này đã có trận đấu xong, không đổi được nữa.');
       }
       await query(`UPDATE teams SET branch=$1 WHERE id=$2`, [branch, teamId]);
+      return assembleState();
+    }
+
+    case 'randomizeBranches': {
+      // Chia nhanh ngau nhien sau khi boc tham xong: 3 doi vao Nhanh 1,
+      // 2 doi vao Nhanh 2. Chi lam duoc khi chua co tran nao bat dau.
+      const state = await assembleState();
+      if (!state.draw_status.done) throw err('Bốc thăm chưa xong 15 lượt, chưa chia nhánh được.');
+      const { rows: started } = await query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c FROM matches WHERE status <> 'scheduled'`,
+      );
+      if (Number(started[0]?.c ?? 0) > 0) throw err('Đã có trận đấu bắt đầu, không chia nhánh lại được nữa.');
+      const ids = [1, 2, 3, 4, 5];
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      const n1 = ids.slice(0, 3);
+      const n2 = ids.slice(3);
+      for (const id of n1) await query(`UPDATE teams SET branch='N1' WHERE id=$1`, [id]);
+      for (const id of n2) await query(`UPDATE teams SET branch='N2' WHERE id=$1`, [id]);
       return assembleState();
     }
 

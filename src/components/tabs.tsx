@@ -135,6 +135,16 @@ export function OverviewTab({ state }: TabProps) {
         </p>
       </Card>
       <Card>
+        <SectionTitle>Giải thưởng</SectionTitle>
+        <div className="space-y-2 text-sm">
+          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Giải Nhất</b> — đội vô địch chung kết</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì</b> — đội thua chung kết</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Đồng giải Ba</b> — 2 đội thua bán kết (không đá tranh hạng 3)</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🎖️</span><span><b>Giải Khuyến khích</b> — đội thua play-off (hạng 5)</span></div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Từ play-off trở đi thua là bị loại.</p>
+      </Card>
+      <Card>
         <SectionTitle>Các đội</SectionTitle>
         <div className="space-y-3">
           {state.teams.map((t) => (
@@ -476,6 +486,24 @@ export function DrawTab({ state, act, confirm, notify, onDrawn }: TabProps) {
       <Card>
         <SectionTitle>Xếp nhánh đấu</SectionTitle>
         <p className="mb-2 text-sm text-slate-600">Nhánh 1 tối đa 3 đội, Nhánh 2 tối đa 2 đội. Xếp sau khi bốc thăm xong.</p>
+        {ds.done && !state.pairings.some((p) => p.matches.some((m) => m.status !== 'scheduled')) && (
+          <button
+            onClick={() =>
+              confirm(
+                'Chia nhánh ngẫu nhiên?',
+                'Hệ thống sẽ xáo ngẫu nhiên: 3 đội vào Nhánh 1, 2 đội vào Nhánh 2. Vẫn chỉnh tay từng đội bên dưới nếu muốn.',
+                async () => {
+                  const s = await act('randomizeBranches');
+                  if (s) notify('Đã chia nhánh ngẫu nhiên.');
+                },
+              )
+            }
+            className="mb-3 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white sm:w-auto"
+          >
+            Chia nhánh ngẫu nhiên
+          </button>
+        )}
+        {!ds.done && <p className="mb-2 text-xs text-slate-500">Bốc thăm xong 15 lượt sẽ hiện nút chia nhánh ngẫu nhiên.</p>}
         <div className="space-y-2">
           {state.teams.map((t) => (
             <div key={t.id} className="flex items-center gap-2 text-sm">
@@ -507,7 +535,7 @@ export function ScheduleTab({ state }: TabProps) {
     <div className="space-y-4">
       <Card>
         <p className="text-sm text-slate-700">
-          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Mỗi cặp: trận 1 (sân 1) và trận 2 (sân 2) song song, sau đó trận 3, rồi trận 4 (Đua 80). Các cặp đánh nối tiếp.
+          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Các trận xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80). Vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận, play-off và chung kết nghỉ 15 phút.
         </p>
       </Card>
       {state.pairings.map((p) => (
@@ -523,7 +551,7 @@ export function ScheduleTab({ state }: TabProps) {
             {p.matches.map((m) => (
               <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-sm">
                 <span className="w-32 font-semibold">Trận {m.match_no} · Sân {m.court}</span>
-                <span className="flex-1">{m.player_a ?? '—'} vs {m.player_b ?? '—'}</span>
+                <span className="flex-1">{m.pair_a ?? '—'} vs {m.pair_b ?? '—'}</span>
                 <ScoreLine m={m} />
                 <span className="text-slate-500">{fmtTimeVN(m.projected_start)} – {fmtTimeVN(m.projected_end)}</span>
                 <StatusBadge status={m.status} />
@@ -597,7 +625,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
           {m.status === 'live' && elapsed != null ? `Đồng hồ: ${fmtClock(elapsed)}` : m.duration_seconds != null ? `Thời lượng: ${fmtClock(m.duration_seconds)}` : `Dự kiến ${fmtTimeVN(m.projected_start)}`}
         </span>
       </div>
-      <p className="mt-1 text-sm">{m.player_a ?? 'Chưa xếp đội'} vs {m.player_b ?? 'Chưa xếp đội'}</p>
+      <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
       {m.match_no === 4 && <p className="text-xs text-slate-500">Điểm gốc từ 3 trận đầu: {m.carried_a} – {m.carried_b} (điểm hiển thị đã cộng điểm gốc).</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
@@ -876,7 +904,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận: trận 1 B1–B2, trận 2 A–Nữ, trận 3 B1–Nữ, trận 4 A–B2 (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, đánh chạm 80 là thắng. Riêng cặp chung kết (CK-01): trận 4 phải hơn đối thủ 2 điểm mới thắng khi chạm 80; nếu 80–80 thì đánh tiếp cách 2, đội nào chạm 100 tổng điểm trước thì thắng. Đội thắng trận 4 thắng cả cặp.</p>
+            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, đánh chạm 80 là thắng. Riêng cặp chung kết (CK-01): trận 4 phải hơn đối thủ 2 điểm mới thắng khi chạm 80; nếu 80–80 thì đánh tiếp cách 2, đội nào chạm 100 tổng điểm trước thì thắng. Đội thắng trận 4 thắng cả cặp. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
@@ -884,15 +912,19 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">4. Bốc thăm</h3>
-            <p>5 nữ bốc thăm trực tiếp trên web: vòng A, rồi B1, rồi B2 — tổng 15 lượt, bốc ngẫu nhiên. Bốc lại được 1 lượt (đổi với lượt sau cùng vòng, trừ lượt cuối vòng). Đổi chỗ được 2 vận động viên cùng vị trí giữa 2 đội. Ban tổ chức có thể đặt lại toàn bộ bốc thăm để bốc thử trước giờ bốc chính thức.</p>
+            <p>5 nữ bốc thăm trực tiếp trên web: vòng A, rồi B1, rồi B2 — tổng 15 lượt, bốc ngẫu nhiên. Bốc lại được 1 lượt (đổi với lượt sau cùng vòng, trừ lượt cuối vòng). Đổi chỗ được 2 vận động viên cùng vị trí giữa 2 đội. Sau khi bốc thăm xong, bấm &quot;Chia nhánh ngẫu nhiên&quot; để xếp 3 đội vào Nhánh 1 và 2 đội vào Nhánh 2 (vẫn chỉnh tay từng đội nếu muốn). Ban tổ chức có thể đặt lại toàn bộ bốc thăm để bốc thử trước giờ bốc chính thức.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ dự kiến các trận sau tính theo giờ kết thúc thật cộng thời gian nghỉ 5 phút (10 phút trước trận Đua 80). Mỗi cặp đánh trận 1 và trận 2 song song trên 2 sân, sau đó trận 3, rồi trận 4; các cặp đánh nối tiếp.</p>
+            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận của cùng 1 vận động viên, play-off và chung kết nghỉ 15 phút. Giờ dự kiến các trận sau tính theo giờ kết thúc thật cộng thời gian nghỉ.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
             <p>Trọng tài sửa ngay trên web: bấm −1 hoặc hoàn tác điểm vừa bấm, nhập điểm tay, mở lại trận đã kết thúc nhầm (giữ nguyên điểm), sửa giờ bắt đầu/kết thúc bằng tay, đặt lại 1 trận hoặc cả cặp, đổi hoặc xóa đội thắng cặp. Mọi thao tác xóa đều hỏi xác nhận trước.</p>
+          </section>
+          <section>
+            <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>
+            <p>Giải Nhất: đội vô địch chung kết. Giải Nhì: đội thua chung kết. Đồng giải Ba: 2 đội thua bán kết (không đá tranh hạng 3). Giải Khuyến khích: đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
           </section>
         </div>
       </Card>

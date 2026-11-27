@@ -29,7 +29,7 @@ export const TOURNAMENT = {
   matchRefMinutes: 15,
   breakMinutes: 5,
   breakBeforeDeciderMinutes: 10,
-  expectedFinish: '~16:25',
+  expectedFinish: '~17:20',
 };
 
 export const CLUB = {
@@ -102,19 +102,19 @@ export const STAGE_LABEL: Record<PairingStage, string> = {
   final: 'Chung kết',
 };
 
-// Tran trong cap: 1: B1-B2, 2: A-Nu, 3: B1-Nu, 4: A-B2 (Dua 80).
+// Tran trong cap: cap doi ghep theo vi tri — ca 2 ben deu dung cung cap.
+// 1: (B1+B2), 2: (A+Nu), 3: (B1+Nu), 4: (A+B2) (Dua 80).
 export interface MatchDef {
   no: number;
-  posA: Position;
-  posB: Position;
+  pair: [Position, Position];
   label: string;
   decider: boolean;
 }
 export const MATCH_DEFS: MatchDef[] = [
-  { no: 1, posA: 'B1', posB: 'B2', label: 'Trận 1 · B1 – B2', decider: false },
-  { no: 2, posA: 'A', posB: 'Nu', label: 'Trận 2 · A – Nữ', decider: false },
-  { no: 3, posA: 'B1', posB: 'Nu', label: 'Trận 3 · B1 – Nữ', decider: false },
-  { no: 4, posA: 'A', posB: 'B2', label: 'Trận 4 · A – B2 (Đua 80)', decider: true },
+  { no: 1, pair: ['B1', 'B2'], label: 'Trận 1 · B1 + B2', decider: false },
+  { no: 2, pair: ['A', 'Nu'], label: 'Trận 2 · A + Nữ', decider: false },
+  { no: 3, pair: ['B1', 'Nu'], label: 'Trận 3 · B1 + Nữ', decider: false },
+  { no: 4, pair: ['A', 'B2'], label: 'Trận 4 · A + B2 (Đua 80)', decider: true },
 ];
 
 // --- Luat tinh diem ---
@@ -172,6 +172,158 @@ export function fmtDateTimeVN(iso: string | null): string {
   });
 }
 
+// --- Lich thi dau dan xen (slot) ---
+// Moi tran la 1 cap doi (2 VDV moi ben, ghep theo vi tri). Lich xep theo
+// luot (slot), 2 san song song, uu tien de VDV duoc nghi that:
+// - Vong nhanh + ban ket (nhieu cap): VDV nghi it nhat 25 phut giua 2 tran.
+// - Play-off + chung ket (chi 1 cap, khong dan xen duoc): nghi 15 phut.
+// - Nghi 10 phut truoc slot co tran 4 (Dua 80).
+// - Nghi 15 phut truoc play-off va chung ket; 5 phut truoc ban ket
+//   (ban ket 2 danh truoc de doi thang play-off duoc nghi).
+// Thu tu cap trong giai doan ban ket la BK-02 roi BK-01.
+export interface SchedInput {
+  id: string;
+  pairingId: string;
+  matchNo: number;
+  durationMs: number;
+  startedAtMs: number | null;
+  endedAtMs: number | null;
+}
+export interface SchedOutput {
+  start: string;
+  end: string;
+  court: number;
+}
+const SCHEDULE_STAGES: { ties: string[]; minRestMin: number; firstGapMin: number }[] = [
+  { ties: ['N1-01', 'N1-02', 'N1-03', 'N2-01'], minRestMin: 25, firstGapMin: 0 },
+  { ties: ['PO-01'], minRestMin: 15, firstGapMin: 15 },
+  { ties: ['BK-02', 'BK-01'], minRestMin: 25, firstGapMin: 5 },
+  { ties: ['CK-01'], minRestMin: 15, firstGapMin: 15 },
+];
+const GAP_CANDIDATES_MIN = [5, 10, 15, 25, 35];
+
+function waveOf(matchNo: number): number {
+  return matchNo <= 2 ? 0 : matchNo === 3 ? 1 : 2;
+}
+
+// Khoa dinh danh VDV (ao) cho 1 tran: theo slot doi + vi tri trong cap.
+// Moi slot (N1T1, N1#3, PO-01W, ...) la 1 doi rieng biet.
+function matchPlayerKeys(pairingId: string, matchNo: number): Set<string> {
+  const def = PAIRING_DEFS.find((d) => d.id === pairingId);
+  const md = MATCH_DEFS.find((x) => x.no === matchNo);
+  const keys = new Set<string>();
+  if (!def || !md) return keys;
+  for (const slot of [def.slotA, def.slotB]) {
+    for (const pos of md.pair) keys.add(`${slot}:${pos}`);
+  }
+  return keys;
+}
+
+export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutput> {
+  const out = new Map<string, SchedOutput>();
+  const byId = new Map(inputs.map((m) => [m.id, m]));
+  const placedSlot = new Map<string, number>(); // match id -> slot index
+  const lastEnd = new Map<string, number>(); // player key -> end ms
+  let cursor = new Date(TOURNAMENT.startISO).getTime();
+  let slotIndex = 0;
+
+  for (const stage of SCHEDULE_STAGES) {
+    const stageMatches = inputs
+      .filter((m) => stage.ties.includes(m.pairingId))
+      .sort(
+        (a, b) =>
+          waveOf(a.matchNo) - waveOf(b.matchNo) ||
+          stage.ties.indexOf(a.pairingId) - stage.ties.indexOf(b.pairingId) ||
+          a.matchNo - b.matchNo,
+      );
+    if (stageMatches.length === 0) continue;
+    const remaining = [...stageMatches];
+    let firstInStage = true;
+    while (remaining.length > 0) {
+      const minGap = firstInStage ? stage.firstGapMin : 5;
+      const gaps = [...new Set([minGap, ...GAP_CANDIDATES_MIN.filter((g) => g >= minGap)])].sort((a, b) => a - b);
+      let chosen: { picked: SchedInput[]; start: number } | null = null;
+      for (const gapMin of gaps) {
+        const start = cursor + gapMin * 60 * 1000;
+        const picked: SchedInput[] = [];
+        const pickedKeys = new Set<string>();
+        for (const m of remaining) {
+          if (picked.length >= 2) break;
+          if (m.matchNo === 3) {
+            const d1 = byId.get(`${m.pairingId}-M1`);
+            const d2 = byId.get(`${m.pairingId}-M2`);
+            if (!d1 || !d2 || !placedSlot.has(d1.id) || !placedSlot.has(d2.id)) continue;
+            if (placedSlot.get(d1.id)! >= slotIndex || placedSlot.get(d2.id)! >= slotIndex) continue;
+          }
+          if (m.matchNo === 4) {
+            const d3 = byId.get(`${m.pairingId}-M3`);
+            if (!d3 || !placedSlot.has(d3.id) || placedSlot.get(d3.id)! >= slotIndex) continue;
+          }
+          const keys = matchPlayerKeys(m.pairingId, m.matchNo);
+          // Tran 4 (Dua) chi chung slot voi tran 4 khac: 2 tran quyet dinh
+          // cua 2 ban ket danh song song, khong ghep voi tran 3.
+          if (picked.length > 0 && (picked[0].matchNo === 4 || m.matchNo === 4) && !(picked[0].matchNo === 4 && m.matchNo === 4)) {
+            continue;
+          }
+          let ok = true;
+          for (const k of keys) {
+            const le = lastEnd.get(k);
+            if (le !== undefined && start - le < stage.minRestMin * 60 * 1000) {
+              ok = false;
+              break;
+            }
+            if (pickedKeys.has(k)) {
+              ok = false;
+              break;
+            }
+          }
+          if (!ok) continue;
+          picked.push(m);
+          for (const k of keys) pickedKeys.add(k);
+        }
+        if (picked.length === 0) continue;
+        if (picked.some((m) => m.matchNo === 4) && gapMin < 10) continue; // Nghi 10' truoc tran Dua.
+        chosen = { picked, start };
+        break;
+      }
+      if (!chosen) {
+        // Khong xep duoc du khoang nghi lon nhat: dat tran uu tien cao nhat
+        // ma du phu thuoc (ly thuyet khong xay ra vi nghi 35' luon du).
+        const m =
+          remaining.find((x) => {
+            if (x.matchNo === 3) return placedSlot.has(`${x.pairingId}-M1`) && placedSlot.has(`${x.pairingId}-M2`);
+            if (x.matchNo === 4) return placedSlot.has(`${x.pairingId}-M3`);
+            return true;
+          }) ?? remaining[0];
+        chosen = { picked: [m], start: cursor + 35 * 60 * 1000 };
+      }
+      // Gio that cua slot: kep gio bat dau/ket thuc that neu co.
+      let slotStart = chosen.start;
+      for (const m of chosen.picked) {
+        if (m.startedAtMs != null) slotStart = Math.max(slotStart, m.startedAtMs);
+      }
+      let slotEnd = slotStart;
+      for (const m of chosen.picked) {
+        const end = m.endedAtMs != null ? m.endedAtMs : slotStart + m.durationMs;
+        slotEnd = Math.max(slotEnd, end);
+      }
+      chosen.picked.forEach((m, idx) => {
+        out.set(m.id, { start: new Date(slotStart).toISOString(), end: new Date(slotEnd).toISOString(), court: idx + 1 });
+        placedSlot.set(m.id, slotIndex);
+        for (const k of matchPlayerKeys(m.pairingId, m.matchNo)) lastEnd.set(k, slotEnd);
+      });
+      for (const m of chosen.picked) {
+        const i = remaining.indexOf(m);
+        if (i >= 0) remaining.splice(i, 1);
+      }
+      cursor = slotEnd;
+      slotIndex += 1;
+      firstInStage = false;
+    }
+  }
+  return out;
+}
+
 // --- Kieu du lieu tra ve cho client ---
 export interface Player {
   id: number;
@@ -205,8 +357,9 @@ export interface MatchState {
   duration_seconds: number | null;
   projected_start: string | null;
   projected_end: string | null;
-  player_a: string | null;
-  player_b: string | null;
+  // Cap doi moi ben ("Ten + Ten"), null khi doi chua xep du.
+  pair_a: string | null;
+  pair_b: string | null;
 }
 export interface PairingState {
   id: string;
