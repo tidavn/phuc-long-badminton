@@ -120,22 +120,10 @@ export const MATCH_DEFS: MatchDef[] = [
 // --- Luat tinh diem ---
 // Tran 1-3: cham 21 la thang, khong can cach 2.
 // Tran 4 (Dua 80): diem hien thi = diem goc (tong 3 tran dau) + diem danh them;
-// thang khi cham 80. Rieng cap chung ket (CK-01): tran 4 thang khi >= 80 va
-// hon doi thu >= 2; neu 80-80 thi danh tiep cach 2, doi nao cham 100 tong
-// diem truoc thi thang (tran 100).
-export function isFinalPairing(pairingId: string): boolean {
-  return PAIRING_DEFS.find((d) => d.id === pairingId)?.stage === 'final';
-}
-
-export function isMatchWon(matchNo: number, totalA: number, totalB: number, isFinal = false): 'a' | 'b' | null {
+// doi nao cham 80 tong diem truoc thi thang (khong can cach 2, ap dung cho
+// moi cap ke ca chung ket). Tran cu danh binh thuong den khi co doi cham 80.
+export function isMatchWon(matchNo: number, totalA: number, totalB: number): 'a' | 'b' | null {
   if (matchNo === 4) {
-    if (isFinal) {
-      if (totalA >= 100) return 'a';
-      if (totalB >= 100) return 'b';
-      if (totalA >= 80 && totalA - totalB >= 2) return 'a';
-      if (totalB >= 80 && totalB - totalA >= 2) return 'b';
-      return null;
-    }
     if (totalA >= 80) return 'a';
     if (totalB >= 80) return 'b';
     return null;

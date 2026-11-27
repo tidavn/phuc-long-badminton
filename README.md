@@ -78,9 +78,8 @@ Logo CLB đã nhúng sẵn trong code (`src/lib/logo.ts`, base64).
 - CK-01: thắng BK-01 vs thắng BK-02.
 - Mỗi cặp: 4 trận đôi — trận 1 cặp (B1+B2), trận 2 cặp (A+Nữ),
   trận 3 cặp (B1+Nữ), trận 4 cặp (A+B2) (Đua 80, điểm gốc = tổng 3 trận đầu,
-  chạm 80 là thắng; riêng CK-01: trận 4 hơn 2 mới thắng khi chạm 80, 80–80
-  thì đánh tiếp, chạm 100 tổng điểm trước thì thắng). Play-off, bán kết và
-  chung kết vẫn đánh đủ 4 trận.
+  đội nào chạm 80 tổng điểm trước thì thắng, không cần cách 2, kể cả chung
+  kết). Play-off, bán kết và chung kết vẫn đánh đủ 4 trận.
 - 3 trận đầu chạm 21 là thắng (không cần cách 2). Đồng hồ đếm lên từ lúc bắt đầu trận.
 - Lịch đan xen theo lượt: 2 sân song song, mỗi lượt 15 phút, nghỉ 5 phút
   giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít

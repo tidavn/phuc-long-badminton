@@ -638,7 +638,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         </span>
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
-      {m.match_no === 4 && <p className="text-xs text-slate-500">Điểm gốc từ 3 trận đầu: {m.carried_a} – {m.carried_b} (điểm hiển thị đã cộng điểm gốc).</p>}
+      {m.match_no === 4 && <p className="text-xs text-slate-500">Điểm gốc: {m.carried_a} – {m.carried_b} · Điểm riêng trận 4: {m.own_a ?? 0} – {m.own_b ?? 0} · Tổng hiển thị đã cộng điểm gốc — đội nào chạm 80 trước thì thắng.</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
         <span className="w-24 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
@@ -660,6 +660,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
           <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
         )}
       </div>
+      {m.match_no === 4 && <p className="mt-1 text-xs text-slate-500">Nhập tổng điểm (gồm điểm gốc) hoặc điểm riêng trận 4 — hệ thống tự nhận biết.</p>}
       <div className="mt-2 text-sm">
         <button onClick={() => setEditing(!editing)} className="font-semibold text-violet-700 underline">Sửa giờ bắt đầu / kết thúc</button>
         {editing && (
@@ -916,7 +917,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, đánh chạm 80 là thắng. Riêng cặp chung kết (CK-01): trận 4 phải hơn đối thủ 2 điểm mới thắng khi chạm 80; nếu 80–80 thì đánh tiếp cách 2, đội nào chạm 100 tổng điểm trước thì thắng. Đội thắng trận 4 thắng cả cặp. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
+            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Ba trận đầu đánh chạm 21 là thắng, không cần cách 2. Trận 4 bắt đầu từ tổng điểm của 3 trận đầu, cứ đánh bình thường đến hết trận — đội nào chạm 80 tổng điểm trước thì thắng cả cặp (không cần cách 2, kể cả chung kết). Đội thắng trận 4 thắng cả cặp. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
