@@ -137,9 +137,9 @@ export function OverviewTab({ state }: TabProps) {
       <Card>
         <SectionTitle>Giải thưởng</SectionTitle>
         <div className="space-y-2 text-sm">
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Giải Nhất</b> — đội vô địch chung kết</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì</b> — đội thua chung kết</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Đồng giải Ba</b> — 2 đội thua bán kết (không đá tranh hạng 3)</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Vô Địch Đồng Đội (Giải Nhất)</b> — đội vô địch chung kết</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì Đồng Đội</b> — đội thua chung kết</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Giải Ba Đồng Đội</b> — 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3)</span></div>
           <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🎖️</span><span><b>Giải Khuyến khích</b> — đội thua play-off (hạng 5)</span></div>
         </div>
         <p className="mt-2 text-xs text-slate-500">Từ play-off trở đi thua là bị loại.</p>
@@ -335,7 +335,7 @@ export function RosterTab({ state, act, confirm, notify }: TabProps) {
 }
 
 // ---------------- Tab Boc tham ----------------
-export function DrawTab({ state, act, confirm, notify, onDrawn }: TabProps) {
+export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps) {
   const [swapA, setSwapA] = useState('');
   const [swapB, setSwapB] = useState('');
   const ds = state.draw_status;
@@ -388,7 +388,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn }: TabProps) {
               Lượt tiếp theo: <b>Vòng {ds.round === 'Nu' ? 'Nữ' : ds.round} · Lượt {ds.turn}</b>
               {currentWoman ? <> — <b>{currentWoman.name}</b> (Đội {ds.turn}) bốc</> : null}
             </p>
-            <button onClick={doDraw} className="mt-2 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white sm:w-auto">
+            <button onClick={doDraw} disabled={busy} className="mt-2 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
               Bốc thăm lượt này
             </button>
           </div>
@@ -924,7 +924,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>
-            <p>Giải Nhất: đội vô địch chung kết. Giải Nhì: đội thua chung kết. Đồng giải Ba: 2 đội thua bán kết (không đá tranh hạng 3). Giải Khuyến khích: đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
+            <p>Vô Địch Đồng Đội (Giải Nhất): đội vô địch chung kết. Giải Nhì Đồng Đội: đội thua chung kết. Giải Ba Đồng Đội: 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3). Giải Khuyến khích: đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
           </section>
         </div>
       </Card>

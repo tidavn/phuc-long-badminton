@@ -243,10 +243,13 @@ export async function assembleState(): Promise<FullState> {
       const d = displayScore(m, carried);
       const md = MATCH_DEFS.find((x) => x.no === m.match_no)!;
       // Cap doi: ca 2 ben deu dung cung cap (vi du tran 1 la B1+B2 gap B1+B2).
+      // Neu doi thieu 1 nguoi (loi du lieu), hien "?" thay vi an ca cap.
       const pairNames = (teamId: number | null): string | null => {
+        if (!teamId) return null;
         const a = playerOf(players, teamId, md.pair[0]);
         const b = playerOf(players, teamId, md.pair[1]);
-        return a && b ? `${a.name} + ${b.name}` : null;
+        if (!a && !b) return null;
+        return `${a?.name ?? '?'} + ${b?.name ?? '?'}`;
       };
       const proj = projected.get(m.id);
       return {
@@ -405,17 +408,112 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const round = state.draw_status.round!;
       const turn = state.draw_status.turn;
       const teamId = turn; // Nu cua doi `turn` boc.
+      // Chong bam 2 lan / 2 may boc cung luc: luot nay da co roi thi dung.
+      const { rows: dup } = await query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c FROM draw_events WHERE round=$1 AND turn=$2`,
+        [round, turn],
+      );
+      if (Number(dup[0]?.c ?? 0) > 0) throw err('Lượt này đã bốc rồi. Tải lại trang để bốc lượt tiếp theo.');
       const { rows } = await query<DbPlayer>(
         `SELECT * FROM players WHERE position=$1 AND is_official=TRUE AND team_id IS NULL ORDER BY id`,
         [round],
       );
       if (rows.length === 0) throw err(`Không còn VĐV ${round} chưa xếp đội để bốc.`);
       const picked = rows[Math.floor(Math.random() * rows.length)];
-      await query(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [teamId, nowISO(), picked.id]);
-      await query(
-        `INSERT INTO draw_events (round, turn, team_id, player_id, created_at) VALUES ($1,$2,$3,$4,$5)`,
-        [round, turn, teamId, picked.id, nowISO()],
-      );
+      try {
+        await query(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [teamId, nowISO(), picked.id]);
+        await query(
+          `INSERT INTO draw_events (round, turn, team_id, player_id, created_at) VALUES ($1,$2,$3,$4,$5)`,
+          [round, turn, teamId, picked.id, nowISO()],
+        );
+      } catch (e) {
+        // Unique index (neu co) chan trung luot: bao loi de hieu thay vi loi DB.
+        const msg = e instanceof Error ? e.message : '';
+        if (/duplicate|unique/i.test(msg)) throw err('Lượt này đã bốc rồi. Tải lại trang để bốc lượt tiếp theo.');
+        throw e;
+      }
+      return assembleState();
+    }
+
+    case 'repairDraw': {
+      // Sua loi boc tham bi trung luot (nut boc bi bam 2 lan / 2 may boc cung
+      // luc): 1 luot co 2 VDV, 1 doi thieu VDV. Chi sua cac vong bi hong, giu
+      // nguyen cac vong da dung. VDV thua (o luot trung) duoc xao ngau nhien
+      // vao cac doi thieu — dung nhu boc lai cac luot thieu tu phan con lai.
+      // Sau khi sua, tao unique index (round, turn) de khong bao gio trung
+      // luot duoc nua.
+      await withClient(async (q) => {
+        await q('BEGIN');
+        try {
+          for (const round of DRAW_ROUNDS) {
+            const { rows: evRows } = await q(`SELECT * FROM draw_events WHERE round=$1 ORDER BY id`, [round]);
+            const events = evRows as unknown as DbDrawEvent[];
+            const { rows: offRows } = await q(
+              `SELECT * FROM players WHERE position=$1 AND is_official=TRUE ORDER BY id`,
+              [round],
+            );
+            const officials = offRows as unknown as DbPlayer[];
+            const turns = events.map((e) => e.turn);
+            const byTeam = new Map<number, DbPlayer[]>();
+            for (const o of officials) {
+              if (!o.team_id) continue;
+              const arr = byTeam.get(o.team_id) ?? [];
+              arr.push(o);
+              byTeam.set(o.team_id, arr);
+            }
+            const clean =
+              turns.length === 5 &&
+              [1, 2, 3, 4, 5].every((t) => turns.includes(t)) &&
+              [1, 2, 3, 4, 5].every((t) => (byTeam.get(t) ?? []).length === 1);
+            if (clean) continue;
+            // VDV giu lai: VDV o event xuat hien dau tien cua moi luot.
+            const firstEventByTurn = new Map<number, DbDrawEvent>();
+            for (const e of events) {
+              if (!firstEventByTurn.has(e.turn)) firstEventByTurn.set(e.turn, e);
+            }
+            const keepIds = new Set([...firstEventByTurn.values()].map((e) => e.player_id));
+            const extras = officials.filter((o) => o.team_id && !keepIds.has(o.id));
+            const missing = [1, 2, 3, 4, 5].filter((t) => (byTeam.get(t) ?? []).length === 0);
+            if (extras.length !== missing.length) {
+              throw err(`Vòng ${round}: không sửa được (thừa ${extras.length} VĐV, thiếu ${missing.length} đội). Cần đặt lại bốc thăm.`);
+            }
+            for (let i = extras.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [extras[i], extras[j]] = [extras[j], extras[i]];
+            }
+            for (let i = 0; i < missing.length; i++) {
+              await q(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [missing[i], nowISO(), extras[i].id]);
+            }
+            // Viet lai nhat ky vong nay cho sach: luot = doi, 1 VDV/doi.
+            await q(`DELETE FROM draw_events WHERE round=$1`, [round]);
+            for (const teamId of [1, 2, 3, 4, 5]) {
+              const { rows: memRows } = await q(
+                `SELECT * FROM players WHERE position=$1 AND is_official=TRUE AND team_id=$2 ORDER BY id LIMIT 1`,
+                [round, teamId],
+              );
+              const pl = (memRows as unknown as DbPlayer[])[0];
+              if (!pl) throw err(`Vòng ${round}: đội ${teamId} vẫn thiếu VĐV sau khi sửa.`);
+              await q(
+                `INSERT INTO draw_events (round, turn, team_id, player_id, created_at) VALUES ($1,$2,$3,$4,$5)`,
+                [round, teamId, teamId, pl.id, nowISO()],
+              );
+            }
+          }
+          await q('COMMIT');
+        } catch (e) {
+          await q('ROLLBACK');
+          throw e;
+        }
+      });
+      // Khoa trung luot vinh vien (chi tao 1 lan; neu van con trung thi bao loi).
+      try {
+        await query(`CREATE UNIQUE INDEX IF NOT EXISTS draw_events_round_turn_uidx ON draw_events (round, turn)`);
+      } catch {
+        const { rows } = await query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM (SELECT round, turn FROM draw_events GROUP BY round, turn HAVING COUNT(*) > 1) t`,
+        );
+        if (Number(rows[0]?.c ?? 0) > 0) throw err('Vẫn còn lượt bốc trùng, chưa tạo được khóa chống trùng. Kiểm tra lại dữ liệu bốc thăm.');
+      }
       return assembleState();
     }
 
