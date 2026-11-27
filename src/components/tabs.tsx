@@ -43,13 +43,13 @@ function StatusBadge({ status }: { status: MatchState['status'] }) {
 
 function ScoreLine({ m }: { m: MatchState }) {
   if (m.score_a == null || m.score_b == null) return <span className="text-slate-400">–</span>;
-  // Tran 4: diem chinh la diem rieng tran 4 (cham 21 thang tran); tong diem
-  // (gom diem goc) hien nho ben canh de biet ai dang dan cuoc dua 80.
+  // Chi hien diem RIENG cua tran (tran 4: diem tran 4, cham 21 thang tran).
+  // Tong diem hien rieng o duoi (MatchScorer) / dang pill (Lich thi dau)
+  // de khong chen chuc, de doc.
   if (m.match_no === 4) {
     return (
       <span className="font-extrabold text-[#2e1065]">
         {m.own_a ?? 0} – {m.own_b ?? 0}
-        <span className="ml-1 text-xs font-semibold text-slate-500">tổng {m.score_a}–{m.score_b}</span>
       </span>
     );
   }
@@ -583,6 +583,9 @@ export function ScheduleTab({ state }: TabProps) {
                 <span className="w-32 font-semibold">Trận {m.match_no} · Sân {m.court}</span>
                 <span className="flex-1">{m.pair_a ?? '—'} vs {m.pair_b ?? '—'}</span>
                 <ScoreLine m={m} />
+                {m.match_no === 4 && m.score_a != null && m.score_b != null && (
+                  <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">Tổng {m.score_a}–{m.score_b}</span>
+                )}
                 <span className="text-slate-500">
                   {fmtTimeVN(m.projected_start)} – {fmtTimeVN(m.projected_end)}
                   {m.status === 'scheduled' && <span className="ml-1 text-xs">(dự kiến)</span>}
@@ -668,12 +671,19 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         </span>
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
-      {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 đánh chạm 21 như các trận khác. Điểm gốc: {m.carried_a} – {m.carried_b} · Điểm riêng trận 4: {m.own_a ?? 0} – {m.own_b ?? 0} · Tổng: {m.score_a ?? '–'} – {m.score_b ?? '–'} — đội nào chạm 80 tổng trước thì thắng cặp.</p>}
+      {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng cặp.</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
-        <span className="w-24 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
+        <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
       </div>
+      {m.match_no === 4 && m.score_a != null && m.score_b != null && (
+        <div className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-center">
+          <span className="text-base font-extrabold text-[#2e1065]">Tổng điểm: {m.score_a} – {m.score_b}</span>
+          <span className="ml-2 text-xs font-semibold text-slate-500">(điểm gốc {m.carried_a}–{m.carried_b})</span>
+        </div>
+      )}
+      {m.match_no === 4 && <TieResult p={p} />}
       <div className="mt-1 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên trái</button>
         <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác điểm</button>
