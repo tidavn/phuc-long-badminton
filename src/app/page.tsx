@@ -98,6 +98,14 @@ export default function Home() {
   const [confirmBox, setConfirmBox] = useState<{ title: string; text: string; onYes: () => void } | null>(null);
   const [fireKey, setFireKey] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Thanh muc keo ngang: truot muc dang chon vao giua moi khi chuyen tab.
+  const navRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const btn = nav.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    if (btn) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [tab]);
   // So request dang bay (bam diem / thao tac): bo qua luot tai lai tu dong
   // 10 giay de khong de state cu (truoc khi bam) de len diem vua bam.
   const inflight = useRef(0);
@@ -200,7 +208,7 @@ export default function Home() {
     : null;
 
   return (
-    <div className="min-h-full bg-[#faf7ff]">
+    <div className="min-h-full bg-[#f8f7fb]">
       <Fireworks burstKey={fireKey} />
       <header className="sticky top-0 z-40 border-b border-violet-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-3 py-2.5">
@@ -214,14 +222,17 @@ export default function Home() {
             <span className="ml-auto shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">Bản chạy thử (chưa có database)</span>
           )}
         </div>
-        <nav className="mx-auto max-w-5xl overflow-x-auto px-3 pb-2">
-          <div className="flex gap-1.5 whitespace-nowrap">
+        {/* Thanh muc: MOT hang duy nhat, keo ngang de chon — an thanh cuon;
+            muc dang chon tu truot vao giua khi chuyen tab. */}
+        <nav ref={navRef} className="mx-auto max-w-5xl overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-nowrap gap-1.5 whitespace-nowrap">
             {TABS.map((t) => (
               <button
                 key={t.id}
+                data-tab={t.id}
                 onClick={() => setTab(t.id)}
-                className={`rounded-full px-3 py-1.5 text-sm font-bold ${
-                  tab === t.id ? 'bg-[#5b21b6] text-white shadow' : 'bg-violet-50 text-violet-700'
+                className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold uppercase ${
+                  tab === t.id ? 'bg-[#5011a0] text-white shadow' : 'bg-violet-50 text-violet-700'
                 }`}
               >
                 {t.label}
