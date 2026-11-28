@@ -77,6 +77,10 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
   const m4 = p.matches.find((m) => m.match_no === 4);
   if (!m4 || m4.status !== 'finished' || m4.score_a == null || m4.score_b == null) return null;
   if (!p.winner_team_id) return null;
+  // Doi thang phai la 1 trong 2 doi cua cap — neu khong khop (doi thang
+  // mo coi do cap truoc bi sua diem sau khi cap nay da co doi thang),
+  // an banner thay vi ghi sai ten doi.
+  if (p.winner_team_id !== p.team_a_id && p.winner_team_id !== p.team_b_id) return null;
   const winnerName = p.winner_team_id === p.team_a_id ? p.team_a_name : p.team_b_name;
   const loserName = p.winner_team_id === p.team_a_id ? p.team_b_name : p.team_a_name;
   const totalA = m4.score_a;

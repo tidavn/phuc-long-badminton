@@ -177,35 +177,6 @@ function resolveSlot(slot: string, ctx: Ctx): number | null {
   return null;
 }
 
-// Cap nao phu thuoc vao cap nay (qua xep hang nhanh hoac slot doi thang).
-// Dung de chan sua diem / dat lai cap truoc khi cap sau da bat dau — neu
-// khong, doi thang cap / xep hang doi se lam roi bracket (doi thang mo
-// coi, cap sau co doi null, tran dang danh mat ten 1 ben).
-const DOWNSTREAM: Record<string, string[]> = {
-  'N1-01': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
-  'N1-02': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
-  'N1-03': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
-  'N2-01': ['PO-01', 'BK-02', 'CK-01'],
-  'PO-01': ['BK-01', 'CK-01'],
-  'BK-01': ['CK-01'],
-  'BK-02': ['CK-01'],
-  'CK-01': [],
-};
-async function downstreamStarted(pairingId: string): Promise<boolean> {
-  const ids = DOWNSTREAM[pairingId] ?? [];
-  if (ids.length === 0) return false;
-  // Doc het tran dang/lam xong roi loc o JS (32 tran, nhe) thay vi dung
-  // ANY($1) — tranh khac biet tham so mang giua pg-mem va Postgres.
-  const { rows } = await query<{ pairing_id: string; status: string }>(
-    `SELECT pairing_id, status FROM matches WHERE status <> 'scheduled'`,
-  );
-  return rows.some((r) => ids.includes(r.pairing_id));
-}
-async function guardDownstream(pairingId: string): Promise<void> {
-  if (await downstreamStarted(pairingId)) {
-    throw err('Cặp đấu sau đã bắt đầu thi đấu, không sửa cặp này được nữa. Liên hệ ban tổ chức nếu cần sửa.');
-  }
-}
 // Chan ghi diem tran chua du 2 doi (1 ben con cho ket qua vong truoc).
 // Neu khong, trong tai co the bam diem cho tran "doi A vs Chua xep doi".
 async function guardTeamsSet(pairingId: string): Promise<void> {
@@ -782,9 +753,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       if (!matchId || (side !== 'a' && side !== 'b') || (delta !== 1 && delta !== -1)) throw err('Thao tác tính điểm không hợp lệ.');
       const m = await getMatch(matchId);
       await guardTeamsSet(m.pairing_id);
-      // Cap sau da bat dau thi khong sua diem cap nay nua (doi diem co
-      // the doi doi thang cap / xep hang, lam roi bracket).
-      await guardDownstream(m.pairing_id);
       if (m.status === 'finished' && delta === 1) throw err('Trận đã kết thúc, không cộng thêm được. Muốn sửa hãy mở lại trận.');
       // Tran 4 chi duoc ghi diem khi M1-M3 da xong (diem goc moi du).
       if (m.match_no === 4) {
@@ -828,7 +796,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
       await guardTeamsSet(m.pairing_id);
-      await guardDownstream(m.pairing_id);
       const { rows } = await query<{ id: number; delta_a: number; delta_b: number }>(
         `SELECT * FROM score_events WHERE match_id=$1 ORDER BY id DESC LIMIT 1`,
         [matchId],
@@ -853,7 +820,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const rawB = body.scoreB;
       const m = await getMatch(matchId);
       await guardTeamsSet(m.pairing_id);
-      await guardDownstream(m.pairing_id);
       if (rawA === null && rawB === null) {
         // Xoa trang diem -> tran ve chua dau.
         await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
@@ -916,7 +882,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
       await guardTeamsSet(m.pairing_id);
-      await guardDownstream(m.pairing_id);
       if (m.status === 'finished') throw err('Trận đã kết thúc rồi.');
       if (m.status === 'scheduled') throw err('Trận chưa bắt đầu.');
       const totalA = m.score_a ?? 0;
@@ -937,7 +902,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       // ket thuc lai tran).
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
-      await guardDownstream(m.pairing_id);
       if (m.status !== 'finished') throw err('Trận chưa kết thúc.');
       await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
@@ -960,7 +924,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'resetMatch': {
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
-      await guardDownstream(m.pairing_id);
       await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       await query(`DELETE FROM score_events WHERE match_id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
@@ -971,7 +934,6 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const pairingId = String(body.pairingId ?? '');
       const ms = await getPairingMatches(pairingId);
       if (ms.length === 0) throw err('Không tìm thấy cặp đấu.');
-      await guardDownstream(pairingId);
       await withClient(async (q) => {
         await q('BEGIN');
         try {
