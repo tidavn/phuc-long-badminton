@@ -133,9 +133,10 @@ function HonoredTeam({ w, state }: { w: PrizeWinner; state: FullState }) {
 }
 
 // Muc VINH DANH — CHI hien khi giai ket thuc han (CK-01 co doi thang),
-// o tren dau tien cua Tong quan va Xep hang, kem dong "Giai dau da ket
-// thuc". San khau tim dam, cup vang, bui Nhat/Nhi/dong Ba/Khuyen khich,
-// phao hoa tu ban + nut "Ban lai phao hoa".
+// o tren dau tien cua Tong quan va Xep hang. Kicker "PHUC LONG
+// BADMINTON" + dong ten giai, san khau tim dam, cup vang co logo o giua
+// + logo goc phai, bui Nhat/Nhi/dong Ba/Khuyen khich, phao hoa tu ban +
+// nut "Ban lai phao hoa". Ten thanh vien chi ten, khong tien to vi tri.
 export function HonorsSection({ state }: { state: FullState }) {
   const prizes = computePrizes(state);
   const [burstKey, setBurstKey] = useState(1);
@@ -340,7 +341,7 @@ function PlayerRow({ p, state, act, confirm, notify }: { p: Player } & Pick<TabP
         {p.is_official ? null : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Dự bị</span>}
         <span className="ml-auto flex gap-1">
           {editing ? (
-            <button onClick={saveName} className="rounded-lg bg-[#5b21b6] px-2 py-1 text-xs font-bold text-white">Lưu</button>
+            <button onClick={saveName} className="rounded-lg bg-[#5011a0] px-2 py-1 text-xs font-bold text-white">Lưu</button>
           ) : (
             <button onClick={() => setEditing(true)} className="rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">Đổi tên</button>
           )}
@@ -375,7 +376,7 @@ function PlayerRow({ p, state, act, confirm, notify }: { p: Player } & Pick<TabP
             <span className="font-semibold">Hoặc nhập tên mới</span>
             <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Tên vận động viên mới" className="mt-1 w-full rounded-lg border border-violet-300 px-2 py-1" />
           </label>
-          <button onClick={doReplace} className="rounded-lg bg-[#5b21b6] px-3 py-1.5 text-xs font-bold text-white">Xác nhận thay</button>
+          <button onClick={doReplace} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-xs font-bold text-white">Xác nhận thay</button>
         </div>
       )}
     </div>
@@ -407,7 +408,7 @@ export function RosterTab({ state, act, confirm, notify }: TabProps) {
               <option key={pos} value={pos}>Vị trí {POSITION_LABEL[pos]}</option>
             ))}
           </select>
-          <button onClick={addPlayer} className="rounded-xl bg-[#5b21b6] px-4 py-2 text-sm font-bold text-white">Thêm</button>
+          <button onClick={addPlayer} className="rounded-xl bg-[#5011a0] px-4 py-2 text-sm font-bold text-white">Thêm</button>
         </div>
         <p className="mt-2 text-xs text-slate-500">Nếu vị trí đã đủ 5 chính thức, người mới vào danh sách dự bị. Chỉ 5 chính thức mỗi vị trí được bốc thăm.</p>
       </Card>
@@ -523,7 +524,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
               Lượt tiếp theo: <b>Vòng {ds.round === 'Nu' ? 'Nữ' : ds.round} · Lượt {ds.turn}</b>
               {currentWoman ? <> — <b>{currentWoman.name}</b> (Đội {ds.turn}) bốc</> : null}
             </p>
-            <button onClick={doDraw} disabled={busy} className="mt-2 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
+            <button onClick={doDraw} disabled={busy} className="mt-2 w-full rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
               Bốc thăm lượt này
             </button>
           </div>
@@ -621,7 +622,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
                     },
                   );
                 }}
-                className="rounded-xl bg-[#5b21b6] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
+                className="rounded-xl bg-[#5011a0] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
               >
                 Bốc lại 1 lượt
               </button>
@@ -646,7 +647,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
               <option key={p.id} value={p.id}>{p.name} ({POSITION_LABEL[p.position]} · Đội {p.team_id})</option>
             ))}
           </select>
-          <button onClick={doSwap} className="rounded-xl bg-[#5b21b6] px-4 py-2 text-sm font-bold text-white">Đổi chỗ</button>
+          <button onClick={doSwap} className="rounded-xl bg-[#5011a0] px-4 py-2 text-sm font-bold text-white">Đổi chỗ</button>
         </div>
         <p className="mt-2 text-xs text-slate-500">Chỉ đổi được 2 người cùng vị trí, khác đội. Đã bốc {assignedMen.length} nam vào đội.</p>
       </Card>
@@ -666,7 +667,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
                 },
               )
             }
-            className="mb-3 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white sm:w-auto"
+            className="mb-3 w-full rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white sm:w-auto"
           >
             Chia Nhánh
           </button>
@@ -703,23 +704,29 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
 
 // ---------------- Tab Lich thi dau ----------------
 // Luoi san vong nhanh (gio co dinh theo lich da chot): moi o la 1 tran
-// (ma luot + so tran) hoac null = san nghi 15 phut. Nhan noi dung tran
-// (Đôi Nam...) suy tu so tran — xem matchContentLabel.
+// (ma luot + so tran) hoac null = "Cho doi chung" (doi chung cua 2 luot
+// Nhanh 1 dang ban dau o san ben, khong the co mat o 2 san cung luc).
+// Lich bat dau tu Luot 1 (N1-01) luc 08:30; moi luot danh lan luot
+// Tran 1 -> Tran 2 -> Tran 3 -> Tran 4. San 1 danh Nhanh 1, San 2 danh
+// Nhanh 2; Nhanh 2 xong luc 09:30 thi San 2 phu danh Nhanh 1 luon
+// (nhan Luot 3, dan xen voi Luot 2 o San 1). Vong nhanh ket thuc 11:00,
+// khong nghi trua — lich chay xuyen suot den chung ket 15:35.
+// Nhan noi dung tran (Đôi Nam...) suy tu so tran — xem matchContentLabel.
 const BRANCH_GRID: [string, { tie: string; no: number } | null, { tie: string; no: number } | null][] = [
-  ['08:30', { tie: 'N1-03', no: 1 }, { tie: 'N1-01', no: 2 }],
-  ['09:00', { tie: 'N1-02', no: 1 }, { tie: 'N1-03', no: 2 }],
-  ['09:30', { tie: 'N1-01', no: 1 }, { tie: 'N1-02', no: 2 }],
-  ['09:45', null, { tie: 'N2-01', no: 2 }],
-  ['10:00', { tie: 'N1-02', no: 3 }, { tie: 'N2-01', no: 1 }],
-  ['10:15', null, { tie: 'N1-02', no: 4 }],
-  ['10:30', { tie: 'N1-03', no: 3 }, { tie: 'N2-01', no: 3 }],
-  ['10:45', { tie: 'N1-03', no: 4 }, { tie: 'N2-01', no: 4 }],
-  ['11:00', { tie: 'N1-01', no: 3 }, null],
-  ['11:15', null, { tie: 'N1-01', no: 4 }],
+  ['08:30–08:45', { tie: 'N1-01', no: 1 }, { tie: 'N2-01', no: 1 }],
+  ['08:45–09:00', { tie: 'N1-01', no: 2 }, { tie: 'N2-01', no: 2 }],
+  ['09:00–09:15', { tie: 'N1-01', no: 3 }, { tie: 'N2-01', no: 3 }],
+  ['09:15–09:30', { tie: 'N1-01', no: 4 }, { tie: 'N2-01', no: 4 }],
+  ['09:30–09:45', { tie: 'N1-02', no: 1 }, null],
+  ['09:45–10:00', { tie: 'N1-02', no: 2 }, { tie: 'N1-03', no: 1 }],
+  ['10:00–10:15', { tie: 'N1-02', no: 3 }, null],
+  ['10:15–10:30', null, { tie: 'N1-03', no: 2 }],
+  ['10:30–10:45', { tie: 'N1-02', no: 4 }, { tie: 'N1-03', no: 3 }],
+  ['10:45–11:00', null, { tie: 'N1-03', no: 4 }],
 ];
 
 function GridCell({ cell }: { cell: { tie: string; no: number } | null }) {
-  if (!cell) return <td className="text-slate-400">Nghỉ 15′</td>;
+  if (!cell) return <td className="text-slate-400">Chờ đội chung</td>;
   return (
     <td className="font-semibold">
       {cell.tie} · Trận {cell.no}
@@ -736,7 +743,7 @@ export function ScheduleTab({ state }: TabProps) {
   const intro = (
     <Card>
       <p className="text-sm text-slate-700">
-        <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:30, mỗi trận 15 phút, vận động viên được <b>nghỉ ít nhất 15 phút</b> giữa 2 trận; nghỉ trưa 11:30–13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.
+        <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:00, mỗi trận 15 phút; lịch chạy <b>xuyên suốt, không nghỉ trưa</b> — play-off 11:15, bán kết 12:30–14:10, chung kết 14:25–15:35.
       </p>
       <p className="mt-2 text-sm text-slate-700">
         Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
@@ -761,14 +768,14 @@ export function ScheduleTab({ state }: TabProps) {
     <div className="space-y-4">
       {intro}
       <Card>
-        <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:30)</SectionTitle>
+        <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:00)</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[420px] text-sm">
             <thead>
               <tr className="text-left text-slate-500">
                 <th className="py-1">Giờ</th>
-                <th>Sân 1</th>
-                <th>Sân 2</th>
+                <th>Sân 1 · Nhánh 1</th>
+                <th>Sân 2 · Nhánh 2 → phụ Nhánh 1</th>
               </tr>
             </thead>
             <tbody>
@@ -782,7 +789,8 @@ export function ScheduleTab({ state }: TabProps) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Vòng nhánh kết thúc 11:30. Nghỉ trưa đến 13:00 rồi đấu play-off, bán kết, chung kết.</p>
+        <p className="mt-2 text-xs text-slate-500">Lịch bắt đầu từ Lượt 1 lúc 08:30; mỗi lượt đánh lần lượt Trận 1 → Trận 2 → Trận 3 → Trận 4. Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2. Nhánh 2 chỉ có 1 lượt nên xong lúc 09:30 — từ đó Sân 2 phụ đánh Nhánh 1 luôn (nhận Lượt 3, đan xen với Lượt 2 ở Sân 1) để 2 sân chạy liên tục, không trống sân cho đến chung kết. Chỉ có 4 ô “Chờ đội chung”: lúc đó đội chung của 2 lượt Nhánh 1 đang bận đấu ở sân bên, không thể có mặt ở 2 sân cùng lúc.</p>
+        <p className="mt-2 text-xs text-slate-500">Không nghỉ trưa — vòng nhánh xong là đánh tiếp luôn. Play-off PO-01: Trận 1 + Trận 2 lúc 11:15 (2 sân), Trận 3 lúc 11:45, Trận 4 lúc 12:10 (kết thúc 12:25). Bán kết: BK-02 Trận 1 + 2 lúc 12:30 · BK-01 Trận 1 + 2 lúc 12:50 · BK-02 Trận 3 lúc 13:10 · BK-01 Trận 3 lúc 13:30 · cả 2 Trận 4 lúc 13:55 (kết thúc 14:10). Chung kết CK-01: Trận 1 + Trận 2 lúc 14:25 · Trận 3 lúc 14:55 · Trận 4 lúc 15:20 (kết thúc 15:35).</p>
       </Card>
       <Card>
         <SectionTitle>Thứ tự thi đấu — từ trận đầu đến trận cuối</SectionTitle>
@@ -997,7 +1005,7 @@ function CourtCard({
       )}
       {/* Che do trong tai theo san */}
       {!isRef ? (
-        <button onClick={onToggleRef} className="mt-3 w-full rounded-xl bg-[#5b21b6] px-4 py-2.5 text-sm font-black text-white">
+        <button onClick={onToggleRef} className="mt-3 w-full rounded-xl bg-[#5011a0] px-4 py-2.5 text-sm font-black text-white">
           Tôi là trọng tài trận này
         </button>
       ) : (
@@ -1006,20 +1014,28 @@ function CourtCard({
             <p className="text-xs font-black uppercase tracking-wide text-violet-700">Trọng tài sân {court}</p>
             <button onClick={onToggleRef} className="text-xs font-bold text-slate-500 underline">Thoát chế độ trọng tài</button>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
-            <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
+          {/* Ban bam diem trong tai: luoi 2 cot theo 2 doi — moi cot: ten
+              doi o tren, nut +1 TO phia tren, nut −1 ngay duoi +1 cung doi;
+              nut Hoan tac tach rieng 1 hang full-width o duoi cung.
+              touch-manipulation chong phong to khi bam nhanh lien tuc. */}
+          <div className="mx-auto grid max-w-xl grid-cols-2 gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-center text-sm font-extrabold text-violet-700">{p.team_a_name ?? '—'}</p>
+              <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
+              <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-center text-sm font-extrabold text-violet-700">{p.team_b_name ?? '—'}</p>
+              <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
+              <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên trái</button>
-            <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác</button>
-            <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên phải</button>
-          </div>
+          <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="mx-auto mt-2 block min-h-11 w-full max-w-xl touch-manipulation rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác</button>
           <div className="flex flex-wrap items-center gap-2">
             <input value={inA} onChange={(e) => setInA(e.target.value)} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
             <span className="font-bold">–</span>
             <input value={inB} onChange={(e) => setInB(e.target.value)} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
-            <button onClick={saveManual} className="rounded-lg bg-[#5b21b6] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
+            <button onClick={saveManual} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
           </div>
           <div className="flex flex-wrap gap-2">
             {m.status === 'scheduled' && (
@@ -1176,7 +1192,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
                       <button
                         key={tid}
                         onClick={() => setWizard({ ...wizard, winnerTeam: tid, step: 2 })}
-                        className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white"
+                        className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white"
                       >
                         {tid === wizardPairing.team_a_id ? wizardPairing.team_a_name : wizardPairing.team_b_name}
                       </button>
@@ -1189,7 +1205,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
               <div className="mt-4">
                 <p className="mb-2 text-sm font-bold">Bước 2/4 — Đội thắng chọn gì?</p>
                 <div className="flex gap-2">
-                  <button onClick={() => setWizard({ ...wizard, choice: 'serve', serveTeam: wizard.winnerTeam, step: 3 })} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                  <button onClick={() => setWizard({ ...wizard, choice: 'serve', serveTeam: wizard.winnerTeam, step: 3 })} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
                     Phát cầu trước
                   </button>
                   <button onClick={() => setWizard({ ...wizard, choice: 'court', serveTeam: wizard.winnerTeam === wizardPairing.team_a_id ? wizardPairing.team_b_id : wizardPairing.team_a_id, step: 3 })} className="flex-1 rounded-xl bg-violet-100 px-4 py-3 text-base font-black text-violet-700">
@@ -1205,7 +1221,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
                 <div className="flex gap-2">
                   {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardServeTeam).map((n) =>
                     n ? (
-                      <button key={n} onClick={() => setWizard({ ...wizard, firstServer: n, step: 4 })} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                      <button key={n} onClick={() => setWizard({ ...wizard, firstServer: n, step: 4 })} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
                         {n}
                       </button>
                     ) : null,
@@ -1219,7 +1235,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
                 <div className="flex gap-2">
                   {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardRecvTeam).map((n) =>
                     n ? (
-                      <button key={n} onClick={() => finishWizard(n)} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                      <button key={n} onClick={() => finishWizard(n)} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
                         {n}
                       </button>
                     ) : null,
@@ -1311,9 +1327,9 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
       {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng lượt.</p>}
       <div className="mt-2 flex items-center gap-2">
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
+        <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white">+1</button>
         <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
+        <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white">+1</button>
       </div>
       {m.match_no === 4 && m.score_a != null && m.score_b != null && (
         <div className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-center">
@@ -1330,7 +1346,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         <input value={inA} onChange={(e) => setInA(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
         <span className="font-bold">–</span>
         <input value={inB} onChange={(e) => setInB(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
-        <button onClick={saveScore} className="rounded-lg bg-[#5b21b6] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
+        <button onClick={saveScore} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
         {m.status === 'scheduled' && <button onClick={() => act('startMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Bắt đầu trận</button>}
         {m.status === 'live' && <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Kết thúc trận</button>}
         {m.status === 'finished' && (
@@ -1344,7 +1360,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <label className="text-xs">Bắt đầu <input type="datetime-local" value={startT} onChange={(e) => setStartT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
             <label className="text-xs">Kết thúc <input type="datetime-local" value={endT} onChange={(e) => setEndT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
-            <button onClick={saveTimes} className="rounded-lg bg-[#5b21b6] px-3 py-1.5 text-xs font-bold text-white">Lưu giờ</button>
+            <button onClick={saveTimes} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-xs font-bold text-white">Lưu giờ</button>
           </div>
         )}
         <button
@@ -1662,7 +1678,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ ít nhất 15 phút giữa 2 trận: vòng nhánh 08:30–11:30, nghỉ trưa đến 13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.</p>
+            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu bắt đầu từ Lượt 1, mỗi lượt đánh lần lượt Trận 1 (B1+B2) → Trận 2 (A+Nữ) → Trận 3 (B1+Nữ) → Trận 4 (A+B2); Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2, Nhánh 2 xong lúc 09:30 thì Sân 2 phụ đánh Nhánh 1 luôn để 2 sân chạy liên tục đến chung kết; vòng nhánh kết thúc 11:00, không nghỉ trưa — lịch chạy xuyên suốt: play-off đánh ngay lúc 11:15, bán kết 12:30, chung kết 14:25–15:35.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
