@@ -144,14 +144,13 @@ export function HonorsSection({ state }: { state: FullState }) {
           </div>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {slot('🥈', 'Giải Nhì Đồng Đội', 'Đội thua chung kết', prizes.runnerUp)}
-        {slot('🎖️', 'Giải Khuyến khích', 'Đội thua play-off · Hạng 5', prizes.fifth)}
-      </div>
+      {/* Thu tu giai: Nhat > Nhi > dong Giai Ba > Khuyen khich (cuoi cung). */}
+      {slot('🥈', 'Giải Nhì Đồng Đội', 'Đội thua chung kết', prizes.runnerUp)}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 1', prizes.third[0] ?? null)}
         {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 2', prizes.third[1] ?? null)}
       </div>
+      <div className="mt-3">{slot('🎖️', 'Giải Khuyến khích', 'Đội thua play-off · Hạng 5', prizes.fifth)}</div>
       {!prizes.allDecided && <p className="mt-3 text-center text-xs text-slate-500">Các giải còn lại sẽ xuất hiện tại đây ngay khi trận đấu loại trực tiếp tương ứng kết thúc.</p>}
     </Card>
   );
