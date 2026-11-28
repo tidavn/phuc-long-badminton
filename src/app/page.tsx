@@ -6,26 +6,22 @@ import { isMatchWon, tieWinnerByHigherTotal, tieWinnerByTotal, TOURNAMENT, type 
 import { LOGO_DATA_URI } from '@/lib/logo';
 import Fireworks from '@/components/Fireworks';
 import {
-  IntroTab,
   OverviewTab,
-  RosterTab,
   DrawTab,
   ScheduleTab,
-  ScoringTab,
+  LiveScoreTab,
   StandingsTab,
   BracketTab,
   RulesTab,
 } from '@/components/tabs';
 
 const TABS = [
-  { id: 'intro', label: 'Giới thiệu' },
   { id: 'overview', label: 'Tổng quan' },
-  { id: 'roster', label: 'Nhập đội & VĐV' },
   { id: 'draw', label: 'Bốc thăm' },
   { id: 'schedule', label: 'Lịch thi đấu' },
-  { id: 'scoring', label: 'Nhập điểm' },
+  { id: 'live', label: 'Live Score & Nhập điểm' },
   { id: 'standings', label: 'Xếp hạng' },
-  { id: 'bracket', label: 'Play-off & Chung kết' },
+  { id: 'bracket', label: 'Sơ đồ' },
   { id: 'rules', label: 'Điều lệ' },
 ];
 
@@ -95,7 +91,7 @@ function applyTapOptimistic(state: FullState, matchId: string, side: 'a' | 'b', 
 export default function Home() {
   const [state, setState] = useState<FullState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState('intro');
+  const [tab, setTab] = useState('overview');
   const [now, setNow] = useState(0);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
@@ -244,12 +240,10 @@ export default function Home() {
           </div>
         )}
         {!state && !loadError && <p className="py-10 text-center text-sm text-slate-500">Đang tải dữ liệu giải đấu…</p>}
-        {tabProps && tab === 'intro' && <IntroTab {...tabProps} />}
         {tabProps && tab === 'overview' && <OverviewTab {...tabProps} />}
-        {tabProps && tab === 'roster' && <RosterTab {...tabProps} />}
         {tabProps && tab === 'draw' && <DrawTab {...tabProps} />}
         {tabProps && tab === 'schedule' && <ScheduleTab {...tabProps} />}
-        {tabProps && tab === 'scoring' && <ScoringTab {...tabProps} />}
+        {tabProps && tab === 'live' && <LiveScoreTab {...tabProps} />}
         {tabProps && tab === 'standings' && <StandingsTab {...tabProps} />}
         {tabProps && tab === 'bracket' && <BracketTab {...tabProps} />}
         {tabProps && tab === 'rules' && <RulesTab />}

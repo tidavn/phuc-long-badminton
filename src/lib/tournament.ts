@@ -11,9 +11,9 @@ export const POSITION_LABEL: Record<Position, string> = {
 };
 
 export const TOURNAMENT = {
-  name: 'Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026',
+  name: 'Giải nội bộ Phúc Long Badminton lần 2 năm 2026',
   format: 'Cuộc Đua 80 Điểm',
-  dateLabel: 'Thứ Bảy, 05/12/2026',
+  dateLabel: 'Thứ bảy, 05/12/2026',
   startLabel: '8h30',
   // ISO co mui gio +07:00
   startISO: '2026-12-05T08:30:00+07:00',
@@ -231,15 +231,6 @@ export function fmtDateTimeVN(iso: string | null): string {
   });
 }
 
-// --- Lich thi dau dan xen (slot) ---
-// Moi tran la 1 cap doi (2 VDV moi ben, ghep theo vi tri). Lich xep theo
-// luot (slot), 2 san song song, uu tien de VDV duoc nghi that:
-// - Vong nhanh + ban ket (nhieu cap): VDV nghi it nhat 25 phut giua 2 tran.
-// - Play-off + chung ket (chi 1 cap, khong dan xen duoc): nghi 15 phut.
-// - Nghi 10 phut truoc slot co tran 4 (Dua 80).
-// - Nghi 15 phut truoc play-off va chung ket; 5 phut truoc ban ket
-//   (ban ket 2 danh truoc de doi thang play-off duoc nghi).
-// Thu tu cap trong giai doan ban ket la BK-02 roi BK-01.
 export interface SchedInput {
   id: string;
   pairingId: string;
@@ -253,30 +244,54 @@ export interface SchedOutput {
   end: string;
   court: number;
 }
-const SCHEDULE_STAGES: { ties: string[]; minRestMin: number; firstGapMin: number }[] = [
-  { ties: ['N1-01', 'N1-02', 'N1-03', 'N2-01'], minRestMin: 25, firstGapMin: 0 },
-  { ties: ['PO-01'], minRestMin: 15, firstGapMin: 15 },
-  { ties: ['BK-02', 'BK-01'], minRestMin: 25, firstGapMin: 5 },
-  { ties: ['CK-01'], minRestMin: 15, firstGapMin: 15 },
-];
-const GAP_CANDIDATES_MIN = [5, 10, 15, 25, 35];
-
-function waveOf(matchNo: number): number {
-  return matchNo <= 2 ? 0 : matchNo === 3 ? 1 : 2;
-}
-
-// Khoa dinh danh VDV (ao) cho 1 tran: theo slot doi + vi tri trong cap.
-// Moi slot (N1T1, N1#3, PO-01W, ...) la 1 doi rieng biet.
-function matchPlayerKeys(pairingId: string, matchNo: number): Set<string> {
-  const def = PAIRING_DEFS.find((d) => d.id === pairingId);
-  const md = MATCH_DEFS.find((x) => x.no === matchNo);
-  const keys = new Set<string>();
-  if (!def || !md) return keys;
-  for (const slot of [def.slotA, def.slotB]) {
-    for (const pos of md.pair) keys.add(`${slot}:${pos}`);
-  }
-  return keys;
-}
+// --- Lich thi dau co dinh theo lich nhanh moi ---
+// Lich nhanh moi (08:30-11:30, moi tran 15 phut, nghi it nhat 15 phut),
+// PO 13:00, BK-02 14:15, BK-01 14:35, CK 16:10-17:20. Da duyet bang
+// tim kiem day du: 120 phut san trong la muc san (khong the 0 vi luat
+// nghi 15 phut), nhanh ket thuc 11:30, an trua 11:30-13:00.
+// Lich co dinh (phut tinh tu 08:30) + san co dinh cho moi tran:
+const FIXED_SCHEDULE: Record<string, { court: number; startMin: number }> = {
+  'N1-01-M1': { court: 1, startMin: 60 },
+  'N1-01-M2': { court: 2, startMin: 0 },
+  'N1-01-M3': { court: 1, startMin: 150 },
+  'N1-01-M4': { court: 2, startMin: 165 },
+  'N1-02-M1': { court: 1, startMin: 30 },
+  'N1-02-M2': { court: 2, startMin: 60 },
+  'N1-02-M3': { court: 1, startMin: 90 },
+  'N1-02-M4': { court: 2, startMin: 105 },
+  'N1-03-M1': { court: 1, startMin: 0 },
+  'N1-03-M2': { court: 2, startMin: 30 },
+  'N1-03-M3': { court: 1, startMin: 120 },
+  'N1-03-M4': { court: 1, startMin: 135 },
+  'N2-01-M1': { court: 2, startMin: 90 },
+  'N2-01-M2': { court: 2, startMin: 75 },
+  'N2-01-M3': { court: 2, startMin: 120 },
+  'N2-01-M4': { court: 2, startMin: 135 },
+  'PO-01-M1': { court: 1, startMin: 270 },
+  'PO-01-M2': { court: 2, startMin: 270 },
+  'PO-01-M3': { court: 1, startMin: 300 },
+  'PO-01-M4': { court: 1, startMin: 325 },
+  'BK-01-M1': { court: 1, startMin: 365 },
+  'BK-01-M2': { court: 2, startMin: 365 },
+  'BK-01-M3': { court: 1, startMin: 405 },
+  'BK-01-M4': { court: 1, startMin: 430 },
+  'BK-02-M1': { court: 1, startMin: 345 },
+  'BK-02-M2': { court: 2, startMin: 345 },
+  'BK-02-M3': { court: 1, startMin: 385 },
+  'BK-02-M4': { court: 2, startMin: 430 },
+  'CK-01-M1': { court: 1, startMin: 460 },
+  'CK-01-M2': { court: 2, startMin: 460 },
+  'CK-01-M3': { court: 1, startMin: 490 },
+  'CK-01-M4': { court: 1, startMin: 515 },
+};
+// Moc san giai doan (phut tu 08:30): giai doan sau khong bat dau som hon
+// moc nay ke ca khi giai doan truoc ket thuc som — giu gio an trua.
+const STAGE_FLOOR_MIN: Record<PairingStage, number> = {
+  branch: 0,
+  playoff: 270,
+  semi: 345,
+  final: 460,
+};
 
 export function computeSlotSchedule(inputs: SchedInput[], nowMs: number = Date.now()): Map<string, SchedOutput> {
   const out = new Map<string, SchedOutput>();
@@ -285,135 +300,97 @@ export function computeSlotSchedule(inputs: SchedInput[], nowMs: number = Date.n
   const dayStartMs = new Date(`${TOURNAMENT.startISO.slice(0, 10)}T00:00:00+07:00`).getTime();
   const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
   const inDay = (t: number | null): number | null => (t != null && t >= dayStartMs && t < dayEndMs ? t : null);
+  const base = new Date(TOURNAMENT.startISO).getTime();
   const norm = inputs.map((m) => ({ ...m, startedAtMs: inDay(m.startedAtMs), endedAtMs: inDay(m.endedAtMs) }));
-  const byId = new Map(norm.map((m) => [m.id, m]));
-  const placedSlot = new Map<string, number>(); // match id -> slot index
-  const lastEnd = new Map<string, number>(); // player key -> end ms
-  let cursor = new Date(TOURNAMENT.startISO).getTime();
-  let slotIndex = 0;
+  const stageOf = (pairingId: string): PairingStage =>
+    PAIRING_DEFS.find((d) => d.id === pairingId)?.stage ?? 'branch';
 
-  for (const stage of SCHEDULE_STAGES) {
-    const stageMatches = norm
-      .filter((m) => stage.ties.includes(m.pairingId))
-      .sort(
-        (a, b) =>
-          waveOf(a.matchNo) - waveOf(b.matchNo) ||
-          stage.ties.indexOf(a.pairingId) - stage.ties.indexOf(b.pairingId) ||
-          a.matchNo - b.matchNo,
-      );
-    if (stageMatches.length === 0) continue;
-    const remaining = [...stageMatches];
-    let firstInStage = true;
-    while (remaining.length > 0) {
-      const minGap = firstInStage ? stage.firstGapMin : 5;
-      const gaps = [...new Set([minGap, ...GAP_CANDIDATES_MIN.filter((g) => g >= minGap)])].sort((a, b) => a - b);
-      let chosen: { picked: SchedInput[]; start: number } | null = null;
-      for (const gapMin of gaps) {
-        const start = cursor + gapMin * 60 * 1000;
-        const picked: SchedInput[] = [];
-        const pickedKeys = new Set<string>();
-        for (const m of remaining) {
-          if (picked.length >= 2) break;
-          if (m.matchNo === 3) {
-            const d1 = byId.get(`${m.pairingId}-M1`);
-            const d2 = byId.get(`${m.pairingId}-M2`);
-            if (!d1 || !d2 || !placedSlot.has(d1.id) || !placedSlot.has(d2.id)) continue;
-            if (placedSlot.get(d1.id)! >= slotIndex || placedSlot.get(d2.id)! >= slotIndex) continue;
-          }
-          if (m.matchNo === 4) {
-            const d3 = byId.get(`${m.pairingId}-M3`);
-            if (!d3 || !placedSlot.has(d3.id) || placedSlot.get(d3.id)! >= slotIndex) continue;
-          }
-          const keys = matchPlayerKeys(m.pairingId, m.matchNo);
-          // Tran 4 (Dua) chi chung slot voi tran 4 khac: 2 tran quyet dinh
-          // cua 2 ban ket danh song song, khong ghep voi tran 3.
-          if (picked.length > 0 && (picked[0].matchNo === 4 || m.matchNo === 4) && !(picked[0].matchNo === 4 && m.matchNo === 4)) {
-            continue;
-          }
-          let ok = true;
-          for (const k of keys) {
-            const le = lastEnd.get(k);
-            if (le !== undefined && start - le < stage.minRestMin * 60 * 1000) {
-              ok = false;
-              break;
-            }
-            if (pickedKeys.has(k)) {
-              ok = false;
-              break;
-            }
-          }
-          if (!ok) continue;
-          picked.push(m);
-          for (const k of keys) pickedKeys.add(k);
-        }
-        if (picked.length === 0) continue;
-        if (picked.some((m) => m.matchNo === 4) && gapMin < 10) continue; // Nghi 10' truoc tran Dua.
-        chosen = { picked, start };
-        break;
+  // Gom cac tran thanh slot theo gio du kien (cac tran cung gio = 1 slot).
+  const slots = new Map<number, SchedInput[]>();
+  for (const m of norm) {
+    const fx = FIXED_SCHEDULE[m.id] ?? { court: m.matchNo === 2 ? 2 : 1, startMin: 0 };
+    if (!slots.has(fx.startMin)) slots.set(fx.startMin, []);
+    slots.get(fx.startMin)!.push(m);
+  }
+  const ordered = [...slots.entries()].sort((a, b) => a[0] - b[0]);
+  let prevNominalEnd = base; // ket thuc du kien cua slot truoc (+15')
+  let prevEnd = base; // ket thuc that/du kien cua slot truoc
+  let prevStage: PairingStage | null = null;
+  for (const [startMin, matches] of ordered) {
+    const nominal = base + startMin * 60 * 1000;
+    const stage = stageOf(matches[0].pairingId);
+    // Khoang nghi du kien giua 2 slot (tinh tu ket thuc du kien slot truoc):
+    // slot sau bat dau som nhat = ket thuc that slot truoc + khoang nghi nay.
+    const gap = nominal - prevNominalEnd;
+    const earliest = prevEnd + gap;
+    const isFirstOfStage = stage !== prevStage;
+    const floor = base + STAGE_FLOOR_MIN[stage] * 60 * 1000;
+    const realStarts = matches.map((m) => m.startedAtMs).filter((x): x is number => x != null);
+    // Gio that: tran dau tien bat dau la moc chuan — gio that (som hay muon)
+    // thay gio du kien; tran nhanh keo lich som lai, tran cham day lich lui.
+    const slotStart = realStarts.length > 0 ? Math.min(...realStarts) : isFirstOfStage ? Math.max(earliest, floor) : earliest;
+    let slotEnd = slotStart;
+    for (const m of matches) {
+      const fx = FIXED_SCHEDULE[m.id] ?? { court: m.matchNo === 2 ? 2 : 1, startMin: 0 };
+      const start = m.startedAtMs ?? slotStart;
+      let end = m.endedAtMs ?? start + m.durationMs;
+      // Tran dang danh ma da qua 15' tham chieu: gio ket thuc du kien khong
+      // duoc nam trong qua khu — day toi "bay gio" de cac tran sau doi theo
+      // gio that, khong hien gio du kien da qua.
+      if (m.startedAtMs != null && m.endedAtMs == null) {
+        end = Math.max(end, nowMs);
       }
-      if (!chosen) {
-        // Khong xep duoc du khoang nghi lon nhat: dat tran uu tien cao nhat
-        // ma du phu thuoc (ly thuyet khong xay ra vi nghi 35' luon du).
-        const m =
-          remaining.find((x) => {
-            if (x.matchNo === 3) return placedSlot.has(`${x.pairingId}-M1`) && placedSlot.has(`${x.pairingId}-M2`);
-            if (x.matchNo === 4) return placedSlot.has(`${x.pairingId}-M3`);
-            return true;
-          }) ?? remaining[0];
-        chosen = { picked: [m], start: cursor + 35 * 60 * 1000 };
-      }
-      // Gio that: tran dau tien bat dau la moc chuan cua ca ngay — gio that
-      // (som hay muon) thay gio du kien, tran nhanh thi keo lich som lai,
-      // tran cham thi day lich lui. Moi tran ghi gio bat dau/ket thuc that
-      // cua rieng no (nghi tinh tu luc tran cua minh ket thuc); luot chi
-      // doi khi tran muon nhat trong luot ket thuc.
-      const realStarts = chosen.picked.map((m) => m.startedAtMs).filter((x): x is number => x != null);
-      const slotStart = realStarts.length > 0 ? Math.min(...realStarts) : chosen.start;
-      let slotEnd = slotStart;
-      chosen.picked.forEach((m, idx) => {
-        const start = m.startedAtMs ?? slotStart;
-        let end = m.endedAtMs ?? start + m.durationMs;
-        // Tran dang danh ma da qua 15' tham chieu: gio ket thuc du kien
-        // khong duoc nam trong qua khu — day toi "bay gio" de cac tran
-        // sau doi theo gio that, khong hien gio du kien da qua.
-        if (m.startedAtMs != null && m.endedAtMs == null) {
-          end = Math.max(end, nowMs);
-        }
-        out.set(m.id, { start: new Date(start).toISOString(), end: new Date(end).toISOString(), court: idx + 1 });
-        placedSlot.set(m.id, slotIndex);
-        for (const k of matchPlayerKeys(m.pairingId, m.matchNo)) lastEnd.set(k, end);
-        slotEnd = Math.max(slotEnd, end);
-      });
-      for (const m of chosen.picked) {
-        const i = remaining.indexOf(m);
-        if (i >= 0) remaining.splice(i, 1);
-      }
-      cursor = Math.max(cursor, slotEnd); // Khong de lich chay nguoc neu tran danh lech luot.
-      slotIndex += 1;
-      firstInStage = false;
+      out.set(m.id, { start: new Date(start).toISOString(), end: new Date(end).toISOString(), court: fx.court });
+      slotEnd = Math.max(slotEnd, end);
     }
-    // Truyen gio ket thuc sang slot "doi thang" (PO-01W, BK-01W, ...): doi
-    // thang 1 cap se mang khoa slot thang o vong sau, nhung luc danh cap
-    // truoc no mang khoa slot doi (N1#3, N2#2, ...) — hai khoa khac nhau
-    // nen buoc kiem tra nghi khong nhan ra la cung nguoi. Truyen gio ket
-    // thuc muon nhat cua cap truoc sang khoa thang de vong sau nghi du
-    // (vi du doi thang PO-01 duoc nghi 25' truoc BK-01 ke ca khi BK-02
-    // danh nhanh). Truoc day chi dua vao thu tu slot nen BK-02 danh nhanh
-    // thi doi thang PO chi nghi 20'.
-    for (const tieId of stage.ties) {
-      const ends: number[] = [];
-      for (const m of norm.filter((x) => x.pairingId === tieId)) {
-        const o = out.get(m.id);
-        if (o) ends.push(new Date(o.end).getTime());
-      }
-      if (ends.length === 0) continue;
-      const latest = Math.max(...ends);
-      for (const pos of ['A', 'B1', 'B2', 'Nu']) {
-        lastEnd.set(`${tieId}W:${pos}`, latest);
-      }
-    }
+    prevNominalEnd = nominal + 15 * 60 * 1000;
+    prevEnd = slotEnd;
+    prevStage = stage;
   }
   return out;
+}
+
+// --- Nguoi giao cau hien tai (luat giao cau doi, BWF Law 11) ---
+// Mo phong tu ket qua tung xu + lich su rally ('A'/'B' = ben nao thang
+// rally, theo thu tu ghi diem): ben thang rally tren cu giao cua minh thi
+// doi o phai/trai; ben nhan thang rally thi lay quyen giao (khong doi o).
+// Nguoi giao dung o phai khi diem cua ben minh chan, o trai khi le.
+export function computeServer(
+  toss: TossData | null,
+  teamAId: number | null,
+  teamBId: number | null,
+  history: ('A' | 'B')[],
+  pairA: [string | null, string | null],
+  pairB: [string | null, string | null],
+  scoreA: number,
+  scoreB: number,
+): string | null {
+  if (!toss || teamAId == null || teamBId == null) return null;
+  const pairs: Record<'A' | 'B', [string | null, string | null]> = { A: pairA, B: pairB };
+  const serveSide: 'A' | 'B' = toss.serveTeam === teamAId ? 'A' : toss.serveTeam === teamBId ? 'B' : 'A';
+  const recvSide: 'A' | 'B' = serveSide === 'A' ? 'B' : 'A';
+  const partnerOf = (pair: [string | null, string | null], name: string): string | null =>
+    pair[0] === name ? pair[1] : pair[0];
+  // Vi tri phai/trai ban dau: ben phat: [firstServer, doi tac]; ben nhan:
+  // [firstReceiver, doi tac].
+  const pos: Record<'A' | 'B', [string | null, string | null]> = {
+    [serveSide]: [toss.firstServer, partnerOf(pairs[serveSide], toss.firstServer)],
+    [recvSide]: [toss.firstReceiver, partnerOf(pairs[recvSide], toss.firstReceiver)],
+  } as Record<'A' | 'B', [string | null, string | null]>;
+  let serving: 'A' | 'B' = serveSide;
+  for (const w of history) {
+    if (w === serving) {
+      // Ben giao thang rally: doi o phai/trai trong doi.
+      const p = pos[serving];
+      pos[serving] = [p[1], p[0]];
+    } else {
+      // Ben nhan thang rally: lay quyen giao, khong doi o.
+      serving = w;
+    }
+  }
+  const sc = serving === 'A' ? scoreA : scoreB;
+  const cur = pos[serving];
+  return sc % 2 === 0 ? cur[0] : cur[1];
 }
 
 // --- Kieu du lieu tra ve cho client ---
@@ -430,6 +407,17 @@ export interface Team {
   branch: 'N1' | 'N2' | null;
   members: Player[];
 }
+// Ket qua tung xu (tung xu that ngoai san, ghi ket qua vao web):
+// doi thang tung xu chon "phat cau truoc" hoac "chon san"; doi thua lay
+// phan con lai; nguoi giao/nhan dau tien duoc chon o buoc 3-4.
+export interface TossData {
+  winnerTeam: number; // id doi thang tung xu
+  choice: 'serve' | 'court'; // doi thang chon phat cau truoc hay chon san
+  serveTeam: number; // id doi phat cau dau tien
+  firstServer: string; // ten nguoi giao cau dau tien
+  firstReceiver: string; // ten nguoi nhan cau dau tien
+}
+
 export interface MatchState {
   id: string;
   pairing_id: string;
@@ -453,6 +441,9 @@ export interface MatchState {
   // Cap doi moi ben ("Ten + Ten"), null khi doi chua xep du.
   pair_a: string | null;
   pair_b: string | null;
+  // Tung xu + nguoi giao cau hien tai (theo luat giao cau doi, Law 11).
+  toss: TossData | null;
+  server_name: string | null;
 }
 export interface PairingState {
   id: string;
@@ -487,6 +478,18 @@ export interface StandingRow {
   points_against: number;
   diff: number;
 }
+// Bang tong toan giai (moi cap da danh, ke ca PO/BK/CK): xep theo DIEM
+// (+1 thang luot / -1 thua luot) roi tong diem ghi — giong bang nhanh.
+export interface OverallRow {
+  team_id: number;
+  team_name: string;
+  played: number;
+  won: number;
+  lost: number;
+  points_for: number;
+  points_against: number;
+  diff: number;
+}
 export interface DrawStatus {
   round: Position | null;
   turn: number;
@@ -501,6 +504,8 @@ export interface FullState {
   pairings: PairingState[];
   draw_events: DrawEvent[];
   standings: StandingRow[];
+  overall_standings: OverallRow[];
+  flags: { branch_locked: boolean; redraw_used: boolean };
   draw_status: DrawStatus;
   db_mode: 'postgres' | 'memory';
 }

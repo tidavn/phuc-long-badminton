@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CLUB,
   TOURNAMENT,
+  MATCH_DEFS,
   POSITION_LABEL,
   POSITIONS,
   computePrizes,
@@ -18,6 +19,7 @@ import {
   type PrizeWinner,
 } from '@/lib/tournament';
 import { LOGO_DATA_URI } from '@/lib/logo';
+import Fireworks from '@/components/Fireworks';
 
 export interface TabProps {
   state: FullState;
@@ -115,70 +117,101 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
   );
 }
 
-// The 1 doi duoc vinh danh (ten + 4 thanh vien) trong muc Vinh danh.
+// The 1 doi duoc vinh danh (ten + 4 thanh vien, chi ten — khong tien to
+// vi tri A/B1/B2/Nu) trong muc Vinh danh.
 function HonoredTeam({ w, state }: { w: PrizeWinner; state: FullState }) {
   const team = state.teams.find((t) => t.id === w.teamId);
+  const names = team ? POSITIONS.map((pos) => team.members.find((x) => x.position === pos)?.name).filter((n): n is string => !!n) : [];
   return (
     <div>
       <p className="text-lg font-black leading-tight text-[#2e1065]">{w.teamName}</p>
-      {team && (
-        <div className="mt-1 flex flex-wrap justify-center gap-1">
-          {POSITIONS.map((pos) => {
-            const m = team.members.find((x) => x.position === pos);
-            return (
-              <span key={pos} className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">
-                {POSITION_LABEL[pos]}: {m ? m.name : '—'}
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {names.length > 0 && <p className="mt-1 text-sm font-semibold text-slate-600">{names.join(' · ')}</p>}
     </div>
   );
 }
 
-// Muc VINH DANH — hien o Tong quan va Gioi thieu. Cac giai xuat hien dan
-// ngay khi duoc xac dinh (Khuyen khich sau play-off, Giai Ba sau ban ket,
-// Nhat/Nhi sau chung ket); khi chung ket xong thi hien du bo cuc + dong
-// "Giai dau da ket thuc". Giai chua xac dinh hien mo "Chua xac dinh".
+// Muc VINH DANH — CHI hien khi giai ket thuc han (CK-01 co doi thang),
+// o tren dau tien cua Tong quan va Xep hang, kem dong "Giai dau da ket
+// thuc". San khau tim dam, cup vang, bui Nhat/Nhi/dong Ba/Khuyen khich,
+// phao hoa tu ban + nut "Ban lai phao hoa".
 export function HonorsSection({ state }: { state: FullState }) {
   const prizes = computePrizes(state);
-  if (!prizes.anyDecided) return null;
-  const slot = (icon: string, label: string, sub: string, w: PrizeWinner | null, big = false) => (
-    <div className={`rounded-2xl border-2 p-4 text-center ${w ? 'border-amber-300 bg-gradient-to-b from-amber-50 to-white shadow-sm' : 'border-dashed border-slate-300 bg-slate-50'}`}>
-      <p className="text-2xl">{icon}</p>
-      <p className={`mt-1 font-black ${big ? 'text-base' : 'text-sm'} text-amber-800`}>{label}</p>
-      <p className="text-xs text-slate-500">{sub}</p>
-      <div className="mt-2">
-        {w ? <HonoredTeam w={w} state={state} /> : <p className="py-2 text-sm font-bold text-slate-400">Chưa xác định</p>}
+  const [burstKey, setBurstKey] = useState(1);
+  if (!prizes.allDecided || !prizes.champion) return null;
+  const podium = (w: PrizeWinner | null, rank: '1' | '2' | '3', label: string, sub: string) => {
+    if (!w) return null;
+    const height = rank === '1' ? 'min-h-[150px]' : rank === '2' ? 'min-h-[120px]' : 'min-h-[105px]';
+    const accent =
+      rank === '1'
+        ? 'border-amber-300 bg-gradient-to-b from-amber-300/90 via-amber-200/80 to-amber-100/70 text-amber-900'
+        : rank === '2'
+          ? 'border-slate-300 bg-gradient-to-b from-slate-200/90 via-slate-100/80 to-slate-50/70 text-slate-800'
+          : 'border-orange-300 bg-gradient-to-b from-orange-300/80 via-orange-200/70 to-orange-100/60 text-orange-900';
+    const medal = rank === '1' ? '🥇' : rank === '2' ? '🥈' : '🥉';
+    return (
+      <div className={`flex flex-col items-center rounded-t-2xl border-2 border-b-0 ${accent} px-2 pb-3 pt-4 ${height}`}>
+        <p className="text-2xl">{medal}</p>
+        <p className="mt-1 text-sm font-black uppercase tracking-wide">{label}</p>
+        <p className="text-xs opacity-80">{sub}</p>
+        <div className="mt-2 text-center">
+          <HonoredTeam w={w} state={state} />
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
   return (
-    <Card className="border-amber-300 bg-gradient-to-b from-amber-50/60 to-white">
-      <SectionTitle>{prizes.allDecided ? '🏆 Giải đấu đã kết thúc — Vinh danh các đội đoạt giải' : '🏆 Vinh danh — các giải đã xác định'}</SectionTitle>
-      {prizes.champion && (
-        <div className="mb-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-50 to-amber-100 p-4 text-center">
-          <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Vô địch giải nội bộ lần 2 năm 2026</p>
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#2e1065] via-[#4c1d95] to-[#6d28d9] p-5 text-white shadow-lg">
+      <Fireworks burstKey={burstKey} />
+      {/* Logo goc phai tren cua bang vinh danh */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="absolute right-4 top-4 h-12 w-12 rounded-2xl object-cover shadow-lg ring-2 ring-amber-300/70" />
+      <p className="text-center text-xs font-black uppercase tracking-[0.3em] text-amber-300">Phúc Long Badminton</p>
+      <h2 className="mt-1 text-center text-3xl font-black uppercase tracking-wide text-white">Vinh danh</h2>
+      <p className="mt-1 text-center text-sm font-semibold text-violet-200">Giải nội bộ Phúc Long Badminton lần 2 năm 2026</p>
+      {/* Cup vang — logo o giua cup */}
+      <div className="relative mx-auto mt-5 flex h-28 w-28 items-center justify-center">
+        <span className="absolute inset-0 animate-spin rounded-full border-2 border-dashed border-amber-300/60 [animation-duration:12s]" aria-hidden="true" />
+        <span className="absolute inset-2 rounded-full bg-amber-400/20 blur-md" aria-hidden="true" />
+        <span className="relative text-7xl" role="img" aria-label="Cúp vô địch">🏆</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={LOGO_DATA_URI}
+          alt="Logo giải"
+          className="absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-amber-600 object-cover shadow ring-1 ring-amber-300"
+        />
+      </div>
+      {/* Buc: Nhat giua cao nhat, Nhi trai, dong Ba phai */}
+      <div className="mt-6 grid grid-cols-3 items-end gap-2">
+        {podium(prizes.runnerUp, '2', 'Giải Nhì', 'Đội thua chung kết')}
+        {podium(prizes.champion, '1', 'Vô địch', 'Đội vô địch chung kết')}
+        <div className="flex flex-col gap-2">
+          {podium(prizes.third.bk1, '3', 'Giải Ba', 'Đội thua bán kết 1')}
+          {podium(prizes.third.bk2, '3', 'Giải Ba', 'Đội thua bán kết 2')}
+        </div>
+      </div>
+      {/* Khuyen khich: dai rieng duoi buc */}
+      {prizes.fifth && (
+        <div className="mt-3 rounded-2xl border border-amber-300/60 bg-white/95 p-3 text-center shadow">
+          <p className="text-xs font-black uppercase tracking-widest text-amber-700">🎖️ Giải Khuyến khích · Hạng 5</p>
           <div className="mt-1">
-            <HonoredTeam w={prizes.champion} state={state} />
+            <HonoredTeam w={prizes.fifth} state={state} />
           </div>
         </div>
       )}
-      {/* Thu tu giai: Nhat > Nhi > dong Giai Ba > Khuyen khich (cuoi cung). */}
-      {slot('🥈', 'Giải Nhì Đồng Đội', 'Đội thua chung kết', prizes.runnerUp)}
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 1', prizes.third.bk1)}
-        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 2', prizes.third.bk2)}
+      <div className="mt-4 text-center">
+        <button
+          onClick={() => setBurstKey((k) => k + 1)}
+          className="rounded-full bg-amber-400 px-5 py-2 text-sm font-black text-[#2e1065] shadow hover:bg-amber-300"
+        >
+          🎆 Bắn lại pháo hoa
+        </button>
       </div>
-      <div className="mt-3">{slot('🎖️', 'Giải Khuyến khích', 'Đội thua play-off · Hạng 5', prizes.fifth)}</div>
-      {!prizes.allDecided && <p className="mt-3 text-center text-xs text-slate-500">Các giải còn lại sẽ xuất hiện tại đây ngay khi trận đấu loại trực tiếp tương ứng kết thúc.</p>}
-    </Card>
+    </div>
   );
 }
 
-// ---------------- Tab Gioi thieu ----------------
-export function IntroTab({ state }: TabProps) {
+// ---------------- Tab Tong quan (gom Gioi thieu) ----------------
+export function OverviewTab({ state }: TabProps) {
   const [trailerOk, setTrailerOk] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
@@ -193,6 +226,7 @@ export function IntroTab({ state }: TabProps) {
   const finished = state.pairings.flatMap((p) => p.matches).filter((m) => m.status === 'finished').length;
   return (
     <div className="space-y-4">
+      <HonorsSection state={state} />
       <Card className="border-violet-200 bg-gradient-to-b from-violet-50 to-white">
         <div className="flex items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -239,65 +273,19 @@ export function IntroTab({ state }: TabProps) {
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.dateLabel}</p><p className="text-slate-600">Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Bốc thăm: {drawn}/15 lượt</p><p className="text-slate-600">{state.draw_status.done ? 'Đã bốc xong' : 'Chưa bốc xong'}</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Đã đấu: {finished}/{TOURNAMENT.totalMatches} trận</p><p className="text-slate-600">Dự kiến kết thúc {TOURNAMENT.expectedFinish}</p></div>
+          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{state.teams.length} đội · {state.players.length} VĐV</p><p className="text-slate-600">Nhánh 1: 3 đội · Nhánh 2: 2 đội</p></div>
         </div>
       </Card>
 
-      <HonorsSection state={state} />
-    </div>
-  );
-}
-
-// ---------------- Tab Tong quan ----------------
-export function OverviewTab({ state }: TabProps) {
-  return (
-    <div className="space-y-4">
-      <HonorsSection state={state} />
-      <Card>
-        <SectionTitle>Tổng quan giải đấu</SectionTitle>
-        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.teams.length}</p><p className="text-slate-600">Đội</p></div>
-          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.players.length}</p><p className="text-slate-600">Vận động viên</p></div>
-          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.pairings.length}</p><p className="text-slate-600">Lượt đấu</p></div>
-          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{TOURNAMENT.totalMatches}</p><p className="text-slate-600">Trận đấu</p></div>
-        </div>
-        <p className="mt-3 text-sm text-slate-700">
-          Ngày thi đấu: <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · Thi đấu trên <b>{TOURNAMENT.courts} sân</b> · Dự kiến kết thúc <b>{TOURNAMENT.expectedFinish}</b>.
-        </p>
-      </Card>
       <Card>
         <SectionTitle>Giải thưởng</SectionTitle>
         <div className="space-y-2 text-sm">
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Vô Địch Đồng Đội (Giải Nhất)</b> — đội vô địch chung kết</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì Đồng Đội</b> — đội thua chung kết</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Giải Ba Đồng Đội</b> — 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3)</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🎖️</span><span><b>Giải Khuyến khích</b> — đội thua play-off (hạng 5)</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Giải Nhất</b> — Cúp + huy chương + phong bì dưới 1 tỷ</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì</b> — Huy chương + phong bì dưới 500 triệu</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Đồng Giải Ba</b> — Huy chương + phong bì dưới 200 triệu</span></div>
+          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🎖️</span><span><b>Giải Khuyến khích</b> — Huy chương + 10 cốc bia</span></div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Từ play-off trở đi thua là bị loại.</p>
-      </Card>
-      <Card>
-        <SectionTitle>Các đội</SectionTitle>
-        <div className="space-y-3">
-          {state.teams.map((t) => (
-            <div key={t.id} className="rounded-xl border border-violet-100 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-extrabold text-[#2e1065]">{t.name}</span>
-                {t.branch && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">Nhánh {t.branch === 'N1' ? '1' : '2'}</span>}
-                {!t.branch && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Chưa xếp nhánh</span>}
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-1 text-sm sm:grid-cols-4">
-                {POSITIONS.map((pos) => {
-                  const m = t.members.find((x) => x.position === pos);
-                  return (
-                    <div key={pos} className="rounded-lg bg-violet-50 px-2 py-1">
-                      <span className="font-bold text-violet-700">{POSITION_LABEL[pos]}: </span>
-                      {m ? m.name : <span className="text-slate-400">chưa có</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+        <p className="mt-2 text-xs text-slate-500">Từ play-off trở đi thua là bị loại. Đồng giải Ba: 2 đội thua bán kết, không đá tranh hạng 3.</p>
       </Card>
     </div>
   );
@@ -465,9 +453,11 @@ export function RosterTab({ state, act, confirm, notify }: TabProps) {
 }
 
 // ---------------- Tab Boc tham ----------------
-export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps) {
+export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: TabProps) {
   const [swapA, setSwapA] = useState('');
   const [swapB, setSwapB] = useState('');
+  const [showRoster, setShowRoster] = useState(false);
+  const [redrawEventId, setRedrawEventId] = useState('');
   const ds = state.draw_status;
   const currentWoman = ds.round && ds.turn >= 1 && ds.turn <= 5
     ? state.teams[ds.turn - 1]?.members.find((m) => m.position === 'Nu')
@@ -499,9 +489,22 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
   const swapCandidates = state.players.filter((p) => p.position !== 'Nu' && p.team_id);
   const lastTurnByRound: Record<string, number> = {};
   for (const ev of state.draw_events) lastTurnByRound[ev.round] = Math.max(lastTurnByRound[ev.round] ?? 0, ev.turn);
+  const anyMatchStarted = state.pairings.some((p) => p.matches.some((m) => m.status !== 'scheduled'));
 
   return (
     <div className="space-y-4">
+      {/* Nhap doi & VDV — thu gon sau nut "Mo sua doi & VDV" */}
+      <Card>
+        <button onClick={() => setShowRoster(!showRoster)} className="flex w-full items-center justify-between text-left">
+          <span className="text-lg font-extrabold text-[#2e1065]">Nhập đội &amp; vận động viên</span>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{showRoster ? 'Đóng ▲' : 'Mở sửa đội & VĐV ▾'}</span>
+        </button>
+        {showRoster && (
+          <div className="mt-3 border-t border-violet-100 pt-3">
+            <RosterTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={busy} onDrawn={onDrawn} />
+          </div>
+        )}
+      </Card>
       {ds.blocked_reason && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{ds.blocked_reason}</div>
       )}
@@ -528,7 +531,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
             onClick={() =>
               confirm(
                 'Đặt lại toàn bộ bốc thăm?',
-                'Sẽ xóa toàn bộ kết quả bốc thăm, đội đã xếp, nhánh, nhật ký bốc thăm và điểm các trận đã đánh (nếu có) để bốc lại từ đầu. Dùng để bốc thử thoải mái trước ngày thi đấu, rồi đặt lại trước giờ bốc chính thức.',
+                'Sẽ xóa toàn bộ kết quả bốc thăm, đội đã xếp, nhánh, nhật ký bốc thăm, điểm và kết quả tung xu các trận đã đánh (nếu có) để bốc lại từ đầu; đồng thời mở khóa chia nhánh và "Bốc lại 1 lượt", đưa cả 5 đội về "Chưa xếp nhánh". Dùng để bốc thử thoải mái trước ngày thi đấu, rồi đặt lại trước giờ bốc chính thức.',
                 async () => {
                   const s = await act('resetDraw');
                   if (s) notify('Đã đặt lại bốc thăm — sẵn sàng bốc lại từ đầu.');
@@ -568,30 +571,63 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
         <SectionTitle>Nhật ký bốc thăm</SectionTitle>
         {state.draw_events.length === 0 && <p className="text-sm text-slate-500">Chưa có lượt bốc nào.</p>}
         <ol className="space-y-2">
-          {state.draw_events.map((ev) => {
-            const isLast = lastTurnByRound[ev.round] === ev.turn;
-            return (
-              <li key={ev.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-sm">
-                <span className="font-bold text-[#2e1065]">Vòng {ev.round} · Lượt {ev.turn}</span>
-                <span>{ev.woman_name} bốc được <b>{ev.player_name}</b> (Đội {ev.team_id})</span>
-                <button
-                  disabled={isLast}
-                  title={isLast ? 'Lượt cuối vòng không bốc lại được' : 'Bốc lại lượt này (đổi với lượt sau cùng vòng)'}
-                  onClick={() =>
-                    confirm('Bốc lại lượt này?', `Lượt ${ev.turn} vòng ${ev.round} (${ev.woman_name} bốc được ${ev.player_name}) sẽ đổi vận động viên với lượt sau cùng vòng.`, async () => {
-                      const s = await act('redrawDraw', { eventId: ev.id });
-                      if (s) notify('Đã bốc lại lượt này.');
-                    })
-                  }
-                  className="ml-auto rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700 disabled:opacity-40"
-                >
-                  Bốc lại
-                </button>
-              </li>
-            );
-          })}
+          {state.draw_events.map((ev) => (
+            <li key={ev.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-sm">
+              <span className="font-bold text-[#2e1065]">Vòng {ev.round} · Lượt {ev.turn}</span>
+              <span>{ev.woman_name} bốc được <b>{ev.player_name}</b> (Đội {ev.team_id})</span>
+            </li>
+          ))}
         </ol>
       </Card>
+
+      {/* Boc lai 1 luot: ca giai chi dung 1 lan, chi khi chua co tran nao
+          bat dau; chon 1 luot da boc de doi VDV voi luot cuoi cung cua
+          cung vong (luot cuoi vong khong boc lai duoc). */}
+      {state.draw_events.length > 0 && (
+        <Card>
+          <SectionTitle>Bốc lại 1 lượt</SectionTitle>
+          {state.flags.redraw_used ? (
+            <p className="text-sm font-bold text-slate-500">Đã dùng &quot;Bốc lại 1 lượt&quot; rồi (mỗi giải chỉ được 1 lần).</p>
+          ) : anyMatchStarted ? (
+            <p className="text-sm text-slate-500">Giải đã bắt đầu, không bốc lại được nữa.</p>
+          ) : (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select value={redrawEventId} onChange={(e) => setRedrawEventId(e.target.value)} className="flex-1 rounded-xl border border-violet-300 px-3 py-2 text-sm">
+                <option value="">— Chọn lượt muốn bốc lại —</option>
+                {state.draw_events
+                  .filter((ev) => lastTurnByRound[ev.round] !== ev.turn)
+                  .map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      Vòng {ev.round} · Lượt {ev.turn} — {ev.woman_name} bốc được {ev.player_name} (Đội {ev.team_id})
+                    </option>
+                  ))}
+              </select>
+              <button
+                disabled={!redrawEventId}
+                onClick={() => {
+                  const ev = state.draw_events.find((x) => x.id === Number(redrawEventId));
+                  if (!ev) return;
+                  confirm(
+                    'Bốc lại lượt này?',
+                    `Lượt ${ev.turn} vòng ${ev.round} (${ev.woman_name} bốc được ${ev.player_name}) sẽ đổi vận động viên với lượt sau cùng vòng. Chỉ dùng được 1 lần trong cả giải.`,
+                    async () => {
+                      const s = await act('redrawDraw', { eventId: ev.id });
+                      if (s) {
+                        notify('Đã bốc lại lượt này.');
+                        setRedrawEventId('');
+                      }
+                    },
+                  );
+                }}
+                className="rounded-xl bg-[#5b21b6] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
+              >
+                Bốc lại 1 lượt
+              </button>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-slate-500">Lượt cuối cùng của mỗi vòng không bốc lại được. Đổi với lượt sau cùng vòng.</p>
+        </Card>
+      )}
 
       <Card>
         <SectionTitle>Đổi chỗ 2 vận động viên cùng vị trí</SectionTitle>
@@ -616,12 +652,12 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
       <Card>
         <SectionTitle>Xếp nhánh đấu</SectionTitle>
         <p className="mb-2 text-sm text-slate-600">Nhánh 1 tối đa 3 đội, Nhánh 2 tối đa 2 đội. Xếp sau khi bốc thăm xong.</p>
-        {ds.done && !state.pairings.some((p) => p.matches.some((m) => m.status !== 'scheduled')) && (
+        {ds.done && !state.flags.branch_locked && (
           <button
             onClick={() =>
               confirm(
                 'Chia nhánh ngẫu nhiên?',
-                'Hệ thống sẽ xáo ngẫu nhiên: 3 đội vào Nhánh 1, 2 đội vào Nhánh 2. Vẫn chỉnh tay từng đội bên dưới nếu muốn.',
+                'Hệ thống sẽ xáo ngẫu nhiên: 3 đội vào Nhánh 1, 2 đội vào Nhánh 2. Bấm 1 lần là khóa lại — chỉ mở ra khi "Đặt lại bốc thăm". Vẫn chỉnh tay từng đội bên dưới trước khi bấm.',
                 async () => {
                   const s = await act('randomizeBranches');
                   if (s) notify('Đã chia nhánh ngẫu nhiên.');
@@ -630,8 +666,11 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
             }
             className="mb-3 w-full rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white sm:w-auto"
           >
-            Chia nhánh ngẫu nhiên
+            Chia Nhánh
           </button>
+        )}
+        {ds.done && state.flags.branch_locked && (
+          <p className="mb-2 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-700">Đã chia nhánh (đã khóa). Muốn chia lại hãy &quot;Đặt lại bốc thăm&quot;.</p>
         )}
         {!ds.done && <p className="mb-2 text-xs text-slate-500">Bốc thăm xong 15 lượt sẽ hiện nút chia nhánh ngẫu nhiên.</p>}
         <div className="space-y-2">
@@ -640,12 +679,13 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy }: TabProps
               <span className="w-14 font-bold text-[#2e1065]">{t.name}</span>
               <select
                 value={t.branch ?? ''}
+                disabled={state.flags.branch_locked}
                 onChange={async (e) => {
                   const v = e.target.value === '' ? null : e.target.value;
                   const s = await act('setTeamBranch', { teamId: t.id, branch: v });
                   if (s) notify(v ? `${t.name} vào Nhánh ${v === 'N1' ? '1' : '2'}.` : `${t.name} chưa xếp nhánh.`);
                 }}
-                className="rounded-lg border border-violet-300 px-2 py-1"
+                className="rounded-lg border border-violet-300 px-2 py-1 disabled:opacity-50"
               >
                 <option value="">Chưa xếp nhánh</option>
                 <option value="N1">Nhánh 1</option>
@@ -665,11 +705,46 @@ export function ScheduleTab({ state }: TabProps) {
     <div className="space-y-4">
       <Card>
         <p className="text-sm text-slate-700">
-          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Các trận xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80). Vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận, play-off và chung kết nghỉ 15 phút.
+          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:30, mỗi trận 15 phút, vận động viên được <b>nghỉ ít nhất 15 phút</b> giữa 2 trận; nghỉ trưa 11:30–13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.
         </p>
         <p className="mt-2 text-sm text-slate-700">
           Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
         </p>
+      </Card>
+      <Card>
+        <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:30)</SectionTitle>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[420px] text-sm">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="py-1">Giờ</th>
+                <th>Sân 1</th>
+                <th>Sân 2</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['08:30', 'N1-03 · Trận 1', 'N1-01 · Trận 2'],
+                ['09:00', 'N1-02 · Trận 1', 'N1-03 · Trận 2'],
+                ['09:30', 'N1-01 · Trận 1', 'N1-02 · Trận 2'],
+                ['09:45', 'Nghỉ', 'N2-01 · Trận 2'],
+                ['10:00', 'N1-02 · Trận 3', 'N2-01 · Trận 1'],
+                ['10:15', 'Nghỉ', 'N1-02 · Trận 4'],
+                ['10:30', 'N1-03 · Trận 3', 'N2-01 · Trận 3'],
+                ['10:45', 'N1-03 · Trận 4', 'N2-01 · Trận 4'],
+                ['11:00', 'N1-01 · Trận 3', 'Nghỉ'],
+                ['11:15', 'Nghỉ', 'N1-01 · Trận 4'],
+              ].map(([time, c1, c2]) => (
+                <tr key={time} className="border-t border-violet-50">
+                  <td className="py-1.5 font-black text-[#2e1065]">{time}</td>
+                  <td className={c1 === 'Nghỉ' ? 'text-slate-400' : 'font-semibold'}>{c1}</td>
+                  <td className={c2 === 'Nghỉ' ? 'text-slate-400' : 'font-semibold'}>{c2}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Vòng nhánh kết thúc 11:30. Nghỉ trưa đến 13:00 rồi đấu play-off, bán kết, chung kết.</p>
       </Card>
       {state.pairings.map((p) => (
         <Card key={p.id}>
@@ -706,6 +781,427 @@ export function ScheduleTab({ state }: TabProps) {
           </div>
         </Card>
       ))}
+    </div>
+  );
+}
+
+// ---------------- Tab Live Score theo san ----------------
+// Moi san co 1 tran hien tai (dang dau hoac sap dau som nhat). Trong tai
+// bam "Toi la trong tai tran nay" de mo khoa bam diem cho dung san do;
+// 2 san doc lap. Tung xu that ngoai san, ghi ket qua bang wizard 4 buoc.
+function pairMemberNames(state: FullState, p: PairingState, matchNo: number, teamId: number | null): [string | null, string | null] {
+  if (!teamId) return [null, null];
+  const md = MATCH_DEFS.find((x) => x.no === matchNo);
+  if (!md) return [null, null];
+  const team = state.teams.find((t) => t.id === teamId);
+  if (!team) return [null, null];
+  return [
+    team.members.find((x) => x.position === md.pair[0])?.name ?? null,
+    team.members.find((x) => x.position === md.pair[1])?.name ?? null,
+  ];
+}
+
+// Tran truoc trong cung luot da xong chua (de biet tran nay co the bat dau).
+function predecessorsDone(p: PairingState, m: MatchState): boolean {
+  if (m.match_no <= 2) return true;
+  if (m.match_no === 3) {
+    const m1 = p.matches.find((x) => x.match_no === 1);
+    const m2 = p.matches.find((x) => x.match_no === 2);
+    return m1?.status === 'finished' && m2?.status === 'finished';
+  }
+  return p.matches.filter((x) => x.match_no !== 4).every((x) => x.status === 'finished');
+}
+
+function findCourtMatch(state: FullState, court: number): { p: PairingState; m: MatchState; upcoming: boolean } | null {
+  const all: { p: PairingState; m: MatchState }[] = [];
+  for (const p of state.pairings) for (const m of p.matches) all.push({ p, m });
+  const live = all.find(({ m }) => m.status === 'live' && m.court === court);
+  if (live) return { ...live, upcoming: false };
+  const upcoming = all
+    .filter(({ p, m }) => m.status === 'scheduled' && m.court === court && p.team_a_id != null && p.team_b_id != null)
+    .sort((a, b) => (a.m.projected_start ?? '').localeCompare(b.m.projected_start ?? ''));
+  if (upcoming.length > 0) return { ...upcoming[0], upcoming: true };
+  return null;
+}
+
+function PairNames({ state, p, m, side }: { state: FullState; p: PairingState; m: MatchState; side: 'a' | 'b' }) {
+  const teamId = side === 'a' ? p.team_a_id : p.team_b_id;
+  const [n1, n2] = pairMemberNames(state, p, m.match_no, teamId);
+  if (!n1 && !n2) return <span className="text-slate-400">—</span>;
+  const render = (n: string | null) => {
+    if (!n) return null;
+    const isServer = m.server_name === n;
+    return (
+      <span key={n} className={isServer ? 'font-black text-[#2e1065] underline decoration-amber-500 decoration-2 underline-offset-2' : ''}>
+        {n}
+      </span>
+    );
+  };
+  return (
+    <span>
+      {render(n1)}
+      {n1 && n2 ? ' + ' : ''}
+      {render(n2)}
+    </span>
+  );
+}
+
+interface WizardState {
+  matchId: string;
+  pairingId: string;
+  step: 1 | 2 | 3 | 4;
+  winnerTeam: number | null;
+  choice: 'serve' | 'court' | null;
+  serveTeam: number | null;
+  firstServer: string;
+  firstReceiver: string;
+}
+
+function CourtCard({
+  court,
+  state,
+  act,
+  confirm,
+  notify,
+  now,
+  isRef,
+  onToggleRef,
+  onStartMatch,
+  onOpenWizard,
+}: {
+  court: number;
+  state: FullState;
+  act: TabProps['act'];
+  confirm: TabProps['confirm'];
+  notify: TabProps['notify'];
+  now: number;
+  isRef: boolean;
+  onToggleRef: () => void;
+  onStartMatch: (m: MatchState, p: PairingState) => void;
+  onOpenWizard: (m: MatchState, p: PairingState) => void;
+}) {
+  const found = findCourtMatch(state, court);
+  const [inA, setInA] = useState('');
+  const [inB, setInB] = useState('');
+  if (!found) {
+    return (
+      <Card>
+        <SectionTitle>Sân {court}</SectionTitle>
+        <p className="text-sm text-slate-500">Chưa có trận đấu trên sân này.</p>
+      </Card>
+    );
+  }
+  const { p, m, upcoming } = found;
+  const elapsed = m.status === 'live' && m.started_at ? Math.floor((now - new Date(m.started_at).getTime()) / 1000) : null;
+  const ready = predecessorsDone(p, m);
+  const saveManual = async () => {
+    const a = Number(inA);
+    const b = Number(inB);
+    if (inA === '' || inB === '' || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
+      notify('Nhập đủ 2 số điểm (số nguyên không âm).', true);
+      return;
+    }
+    const s = await act('setContentScore', { matchId: m.id, scoreA: a, scoreB: b });
+    if (s) {
+      notify('Đã lưu điểm.');
+      setInA('');
+      setInB('');
+    }
+  };
+  return (
+    <Card className={m.status === 'live' ? 'border-amber-400' : ''}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-extrabold text-[#2e1065]">Sân {court}</h3>
+        <StatusBadge status={m.status} />
+        <span className="text-sm font-bold text-slate-600">
+          {p.label} · {p.id} · Trận {m.match_no}
+        </span>
+        <span className="ml-auto text-sm font-semibold text-slate-600">
+          {m.status === 'live' && elapsed != null ? `Đồng hồ: ${fmtClock(elapsed)}` : m.duration_seconds != null ? `Thời lượng: ${fmtClock(m.duration_seconds)}` : `Dự kiến ${fmtTimeVN(m.projected_start)}`}
+        </span>
+      </div>
+      {upcoming && <p className="mt-1 text-xs font-bold text-violet-600">Sắp đấu {ready ? '' : '· chờ trận trước kết thúc'}</p>}
+      <p className="mt-2 text-sm font-bold">
+        {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
+      </p>
+      <div className="mt-1 space-y-1 text-sm">
+        <p>
+          <span className="text-slate-500">{p.team_a_name ?? '—'}: </span>
+          <PairNames state={state} p={p} m={m} side="a" />
+        </p>
+        <p>
+          <span className="text-slate-500">{p.team_b_name ?? '—'}: </span>
+          <PairNames state={state} p={p} m={m} side="b" />
+        </p>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <span className="text-3xl font-black text-[#2e1065]">
+          <ScoreLine m={m} />
+        </span>
+        {m.match_no === 4 && m.score_a != null && m.score_b != null && (
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">Tổng {m.score_a}–{m.score_b}</span>
+        )}
+        {m.status === 'finished' && <span className="text-xs font-bold text-emerald-700">Đã đấu xong</span>}
+      </div>
+      {/* Tung xu: 1 dong tom tat + nut "Sua lai"; chua ghi thi hien goi y. */}
+      {m.toss ? (
+        <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm">
+          <span className="font-bold text-[#2e1065]">Tung xu:</span> Đội {m.toss.winnerTeam} thắng, {m.toss.choice === 'serve' ? 'phát cầu trước' : 'chọn sân'} · Giao: <b>{m.toss.firstServer}</b> · Nhận: <b>{m.toss.firstReceiver}</b>
+          <button onClick={() => onOpenWizard(m, p)} className="ml-2 font-bold text-violet-700 underline">Sửa lại</button>
+        </p>
+      ) : (
+        m.status !== 'scheduled' && (
+          <p className="mt-2 text-xs text-slate-500">
+            Ghi tung xu để hiện người giao cầu.{' '}
+            <button onClick={() => onOpenWizard(m, p)} className="font-bold text-violet-700 underline">Ghi tung xu</button>
+          </p>
+        )
+      )}
+      {/* Che do trong tai theo san */}
+      {!isRef ? (
+        <button onClick={onToggleRef} className="mt-3 w-full rounded-xl bg-[#5b21b6] px-4 py-2.5 text-sm font-black text-white">
+          Tôi là trọng tài trận này
+        </button>
+      ) : (
+        <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-black uppercase tracking-wide text-violet-700">Trọng tài sân {court}</p>
+            <button onClick={onToggleRef} className="text-xs font-bold text-slate-500 underline">Thoát chế độ trọng tài</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
+            <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên trái</button>
+            <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác</button>
+            <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên phải</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={inA} onChange={(e) => setInA(e.target.value)} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
+            <span className="font-bold">–</span>
+            <input value={inB} onChange={(e) => setInB(e.target.value)} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
+            <button onClick={saveManual} className="rounded-lg bg-[#5b21b6] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {m.status === 'scheduled' && (
+              <button onClick={() => onStartMatch(m, p)} disabled={!ready} title={ready ? '' : 'Chờ trận trước trong lượt kết thúc'} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">
+                Bắt đầu trận
+              </button>
+            )}
+            {m.status === 'live' && (
+              <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Kết thúc trận</button>
+            )}
+            {m.status === 'finished' && (
+              <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
+            )}
+            {!m.toss && m.status !== 'scheduled' && (
+              <button onClick={() => onOpenWizard(m, p)} className="rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-bold text-violet-700">Ghi tung xu</button>
+            )}
+            {m.status !== 'scheduled' && (
+              <button
+                onClick={() => confirm('Đặt lại trận này?', 'Xóa điểm, giờ và kết quả tung xu của riêng trận này, về trạng thái chưa đấu.', async () => {
+                  const s = await act('resetMatch', { matchId: m.id });
+                  if (s) notify('Đã đặt lại trận này.');
+                })}
+                className="rounded-lg bg-red-100 px-3 py-1.5 text-sm font-bold text-red-700"
+              >
+                Đặt lại trận
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
+  const [refMode, setRefMode] = useState<Record<number, boolean>>({ 1: false, 2: false });
+  const [showEntry, setShowEntry] = useState(false);
+  const [wizard, setWizard] = useState<WizardState | null>(null);
+
+  const openWizard = (m: MatchState, p: PairingState) => {
+    setWizard({
+      matchId: m.id,
+      pairingId: p.id,
+      step: 1,
+      winnerTeam: m.toss?.winnerTeam ?? null,
+      choice: m.toss?.choice ?? null,
+      serveTeam: m.toss?.serveTeam ?? null,
+      firstServer: m.toss?.firstServer ?? '',
+      firstReceiver: m.toss?.firstReceiver ?? '',
+    });
+  };
+
+  // Bam "Bat dau tran" la hien luon wizard o buoc "Doi nao thang tung xu?"
+  // (neu tran chua co ket qua tung xu).
+  const startMatchAndWizard = async (m: MatchState, p: PairingState) => {
+    const s = await act('startMatch', { matchId: m.id });
+    if (!s) return;
+    const updated = s.pairings.flatMap((pp) => pp.matches).find((x) => x.id === m.id);
+    if (updated && !updated.toss) {
+      openWizard(updated, p);
+    } else {
+      notify('Đã bắt đầu trận.');
+    }
+  };
+
+  const wizardMatch = wizard ? state.pairings.flatMap((pp) => pp.matches).find((x) => x.id === wizard.matchId) ?? null : null;
+  const wizardPairing = wizard ? state.pairings.find((pp) => pp.id === wizard.pairingId) ?? null : null;
+  const wizardServeTeam =
+    wizard?.serveTeam ??
+    (wizard?.choice === 'serve' ? wizard?.winnerTeam : wizard?.winnerTeam != null && wizardPairing ? (wizard.winnerTeam === wizardPairing.team_a_id ? wizardPairing.team_b_id : wizardPairing.team_a_id) : null);
+  const wizardRecvTeam =
+    wizardServeTeam != null && wizardPairing
+      ? wizardServeTeam === wizardPairing.team_a_id
+        ? wizardPairing.team_b_id
+        : wizardPairing.team_a_id
+      : null;
+
+  const finishWizard = async (firstReceiver: string) => {
+    if (!wizard || !wizard.winnerTeam || !wizard.choice || !wizardServeTeam || !wizard.firstServer || !firstReceiver) return;
+    const s = await act('setToss', {
+      matchId: wizard.matchId,
+      winnerTeam: wizard.winnerTeam,
+      choice: wizard.choice,
+      serveTeam: wizardServeTeam,
+      firstServer: wizard.firstServer,
+      firstReceiver,
+    });
+    if (s) {
+      notify('Đã ghi kết quả tung xu.');
+      setWizard(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <p className="text-sm text-slate-700">
+          Trọng tài chính: <b>{state.meta.referee}</b>. Mỗi sân có 1 trọng tài: bấm <b>&quot;Tôi là trọng tài trận này&quot;</b> để mở khóa bấm điểm cho đúng sân đó. Tên người giao cầu được <b>bôi đen</b> theo luật giao cầu đôi — ghi tung xu để hiện người giao cầu.
+        </p>
+      </Card>
+
+      <CourtCard
+        court={1}
+        state={state}
+        act={act}
+        confirm={confirm}
+        notify={notify}
+        now={now}
+        isRef={!!refMode[1]}
+        onToggleRef={() => setRefMode((r) => ({ ...r, 1: !r[1] }))}
+        onStartMatch={startMatchAndWizard}
+        onOpenWizard={openWizard}
+      />
+      <CourtCard
+        court={2}
+        state={state}
+        act={act}
+        confirm={confirm}
+        notify={notify}
+        now={now}
+        isRef={!!refMode[2]}
+        onToggleRef={() => setRefMode((r) => ({ ...r, 2: !r[2] }))}
+        onStartMatch={startMatchAndWizard}
+        onOpenWizard={openWizard}
+      />
+
+      {/* Nhap diem day du — thu gon sau nut "Mo nhap diem" */}
+      <Card>
+        <button onClick={() => setShowEntry(!showEntry)} className="flex w-full items-center justify-between text-left">
+          <span className="text-lg font-extrabold text-[#2e1065]">Nhập điểm (đầy đủ 8 lượt đấu)</span>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{showEntry ? 'Đóng ▲' : 'Mở nhập điểm ▾'}</span>
+        </button>
+        {showEntry && (
+          <div className="mt-3 border-t border-violet-100 pt-3">
+            <ScoringTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={false} />
+          </div>
+        )}
+      </Card>
+
+      {/* Wizard tung xu 4 buoc (tung xu that ngoai san, ghi ket qua vao web) */}
+      {wizard && wizardMatch && wizardPairing && (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-black text-[#2e1065]">Ghi kết quả tung xu</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              {wizardPairing.label} · {wizardPairing.id} · Trận {wizardMatch.match_no} — tung xu thật ngoài sân rồi ghi kết quả vào đây.
+            </p>
+            {wizard.step === 1 && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-bold">Bước 1/4 — Đội nào thắng tung xu?</p>
+                <div className="flex gap-2">
+                  {[wizardPairing.team_a_id, wizardPairing.team_b_id].map((tid) =>
+                    tid != null ? (
+                      <button
+                        key={tid}
+                        onClick={() => setWizard({ ...wizard, winnerTeam: tid, step: 2 })}
+                        className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white"
+                      >
+                        {tid === wizardPairing.team_a_id ? wizardPairing.team_a_name : wizardPairing.team_b_name}
+                      </button>
+                    ) : null,
+                  )}
+                </div>
+              </div>
+            )}
+            {wizard.step === 2 && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-bold">Bước 2/4 — Đội thắng chọn gì?</p>
+                <div className="flex gap-2">
+                  <button onClick={() => setWizard({ ...wizard, choice: 'serve', serveTeam: wizard.winnerTeam, step: 3 })} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                    Phát cầu trước
+                  </button>
+                  <button onClick={() => setWizard({ ...wizard, choice: 'court', serveTeam: wizard.winnerTeam === wizardPairing.team_a_id ? wizardPairing.team_b_id : wizardPairing.team_a_id, step: 3 })} className="flex-1 rounded-xl bg-violet-100 px-4 py-3 text-base font-black text-violet-700">
+                    Chọn sân
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-500">Đội thua lấy phần còn lại (chọn sân thì đội thua phát cầu trước, và ngược lại).</p>
+              </div>
+            )}
+            {wizard.step === 3 && wizardServeTeam != null && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-bold">Bước 3/4 — Ai giao cầu đầu tiên?</p>
+                <div className="flex gap-2">
+                  {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardServeTeam).map((n) =>
+                    n ? (
+                      <button key={n} onClick={() => setWizard({ ...wizard, firstServer: n, step: 4 })} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                        {n}
+                      </button>
+                    ) : null,
+                  )}
+                </div>
+              </div>
+            )}
+            {wizard.step === 4 && wizardRecvTeam != null && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-bold">Bước 4/4 — Ai nhận cầu đầu tiên?</p>
+                <div className="flex gap-2">
+                  {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardRecvTeam).map((n) =>
+                    n ? (
+                      <button key={n} onClick={() => finishWizard(n)} className="flex-1 rounded-xl bg-[#5b21b6] px-4 py-3 text-base font-black text-white">
+                        {n}
+                      </button>
+                    ) : null,
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="mt-4 flex gap-2">
+              {wizard.step > 1 && (
+                <button onClick={() => setWizard({ ...wizard, step: (wizard.step - 1) as 1 | 2 | 3 })} className="flex-1 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">
+                  Quay lại
+                </button>
+              )}
+              <button onClick={() => setWizard(null)} className="flex-1 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">
+                Hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -885,50 +1381,95 @@ export function StandingsTab({ state }: TabProps) {
     { id: 'N1', label: 'Nhánh 1' },
     { id: 'N2', label: 'Nhánh 2' },
   ];
+  // Doi vao vong nao sau vong nhanh (theo hang trong nhanh).
+  const dest = (branch: 'N1' | 'N2', rank: number): string => {
+    if (branch === 'N1') return rank === 1 ? 'Bán kết 1' : rank === 2 ? 'Bán kết 2' : 'Play-off';
+    return rank === 1 ? 'Bán kết 2' : 'Play-off';
+  };
+  const standingTable = (rows: { team_id: number; team_name: string; played: number; won: number; lost: number; points_for: number; points_against: number; diff: number }[], branch?: 'N1' | 'N2') => (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead>
+          <tr className="text-left text-slate-500">
+            <th className="py-1">Hạng</th>
+            <th>Đội</th>
+            <th className="text-center">Đấu</th>
+            <th className="text-center">Thắng</th>
+            <th className="text-center">Thua</th>
+            <th className="text-center">Điểm ghi</th>
+            <th className="text-center">Điểm thua</th>
+            <th className="text-center">Điểm</th>
+            {branch && <th className="text-center">Vào vòng</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={r.team_id} className="border-t border-violet-50">
+              <td className="py-2 font-black text-[#2e1065]">{i + 1}</td>
+              <td className="font-bold">{r.team_name}</td>
+              <td className="text-center">{r.played}</td>
+              <td className="text-center font-bold text-emerald-700">{r.won}</td>
+              <td className="text-center">{r.lost}</td>
+              <td className="text-center">{r.points_for}</td>
+              <td className="text-center">{r.points_against}</td>
+              <td className="text-center font-bold">{r.diff > 0 ? `+${r.diff}` : r.diff}</td>
+              {branch && <td className="text-center font-bold text-violet-700">{dest(branch, i + 1)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
   return (
     <div className="space-y-4">
-      {branches.map((b) => {
-        const rows = state.standings.filter((s) => s.branch === b.id);
-        return (
-          <Card key={b.id}>
-            <SectionTitle>{b.label}</SectionTitle>
-            {rows.length === 0 && <p className="text-sm text-slate-500">Chưa xếp nhánh.</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead>
-                  <tr className="text-left text-slate-500">
-                    <th className="py-1">Hạng</th>
-                    <th>Đội</th>
-                    <th className="text-center">Đấu</th>
-                    <th className="text-center">Thắng</th>
-                    <th className="text-center">Thua</th>
-                    <th className="text-center">Điểm ghi</th>
-                    <th className="text-center">Điểm thua</th>
-                    <th className="text-center">Điểm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={r.team_id} className="border-t border-violet-50">
-                      <td className="py-2 font-black text-[#2e1065]">{i + 1}</td>
-                      <td className="font-bold">{r.team_name}</td>
-                      <td className="text-center">{r.played}</td>
-                      <td className="text-center font-bold text-emerald-700">{r.won}</td>
-                      <td className="text-center">{r.lost}</td>
-                      <td className="text-center">{r.points_for}</td>
-                      <td className="text-center">{r.points_against}</td>
-                      <td className="text-center font-bold">{r.diff > 0 ? `+${r.diff}` : r.diff}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <HonorsSection state={state} />
+      {/* Ket qua vong nhanh: xep hang tung nhanh sau vong loai + ket qua
+          tung luot (nhan nhanh co dinh theo ma luot, diem tinh du tung doi). */}
+      <Card>
+        <SectionTitle>Kết quả vòng nhánh</SectionTitle>
+        {branches.map((b) => {
+          const rows = state.standings.filter((s) => s.branch === b.id);
+          const ties = state.pairings.filter((p) => p.branch === b.id);
+          return (
+            <div key={b.id} className="mb-4 last:mb-0">
+              <h3 className="mb-2 font-extrabold text-[#2e1065]">{b.label}</h3>
+              {rows.length === 0 && <p className="text-sm text-slate-500">Chưa xếp nhánh.</p>}
+              {rows.length > 0 && standingTable(rows, b.id)}
+              <div className="mt-2 space-y-1 text-sm">
+                {ties.map((p) => {
+                  const m4 = p.matches.find((m) => m.match_no === 4);
+                  const done = m4?.status === 'finished' && m4.score_a != null && m4.score_b != null;
+                  return (
+                    <p key={p.id}>
+                      <b>{p.id}</b>: {p.team_a_name ?? '—'} vs {p.team_b_name ?? '—'} —{' '}
+                      {done ? (
+                        <>
+                          tổng {m4.score_a}–{m4.score_b} · Thắng: <b>{p.winner_team_id === p.team_a_id ? p.team_a_name : p.team_b_name}</b>
+                        </>
+                      ) : (
+                        'chưa đấu xong'
+                      )}
+                    </p>
+                  );
+                })}
+              </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500">
-              Xếp theo: điểm (+1 thắng lượt / −1 thua lượt) → tổng điểm ghi. {b.id === 'N1' ? 'Nhất nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off.' : 'Nhất nhánh 2 vào bán kết 2, nhì vào play-off.'}
-            </p>
-          </Card>
-        );
-      })}
+          );
+        })}
+        <p className="mt-2 text-xs text-slate-500">
+          Xếp theo: điểm (+1 thắng lượt / −1 thua lượt) → tổng điểm ghi. Nhất Nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off; nhất Nhánh 2 vào bán kết 2, nhì vào play-off.
+        </p>
+      </Card>
+      {/* Bang tong toan giai (moi luot da danh, ke ca PO/BK/CK) */}
+      <Card>
+        <SectionTitle>Bảng tổng toàn giải</SectionTitle>
+        {state.overall_standings.every((r) => r.played === 0) ? (
+          <p className="text-sm text-slate-500">Chưa có lượt đấu nào kết thúc.</p>
+        ) : (
+          standingTable(state.overall_standings)
+        )}
+        <p className="mt-2 text-xs text-slate-500">Xếp theo: điểm (+1 thắng lượt / −1 thua lượt) → tổng điểm ghi, tính trên mọi lượt đã đấu (vòng nhánh, play-off, bán kết, chung kết).</p>
+      </Card>
     </div>
   );
 }
@@ -1067,7 +1608,7 @@ export function RulesTab() {
         <div className="space-y-3 text-sm leading-relaxed text-slate-700">
           <section>
             <h3 className="font-extrabold text-[#2e1065]">1. Thể thức</h3>
-            <p>Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 80 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 lượt), Nhánh 2 có 2 đội (1 lượt). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 lượt đấu, 32 trận.</p>
+            <p>Giải nội bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 80 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 lượt), Nhánh 2 có 2 đội (1 lượt). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 lượt đấu, 32 trận.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng lượt</h3>
@@ -1079,11 +1620,11 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">4. Bốc thăm</h3>
-            <p>5 nữ bốc thăm trực tiếp trên web: vòng A, rồi B1, rồi B2 — tổng 15 lượt, bốc ngẫu nhiên. Bốc lại được 1 lượt (đổi với lượt sau cùng vòng, trừ lượt cuối vòng). Đổi chỗ được 2 vận động viên cùng vị trí giữa 2 đội. Sau khi bốc thăm xong, bấm &quot;Chia nhánh ngẫu nhiên&quot; để xếp 3 đội vào Nhánh 1 và 2 đội vào Nhánh 2 (vẫn chỉnh tay từng đội nếu muốn). Ban tổ chức có thể đặt lại toàn bộ bốc thăm để bốc thử trước giờ bốc chính thức.</p>
+            <p>5 nữ bốc thăm trực tiếp trên web: vòng A, rồi B1, rồi B2 — tổng 15 lượt, bốc ngẫu nhiên. Bốc lại được 1 lượt (đổi với lượt sau cùng vòng, trừ lượt cuối vòng; cả giải chỉ dùng 1 lần). Đổi chỗ được 2 vận động viên cùng vị trí giữa 2 đội. Sau khi bốc thăm xong, bấm &quot;Chia Nhánh&quot; để xếp 3 đội vào Nhánh 1 và 2 đội vào Nhánh 2 (bấm 1 lần là khóa lại, chỉ mở ra khi đặt lại bốc thăm; vẫn chỉnh tay từng đội nếu muốn). Ban tổ chức có thể đặt lại toàn bộ bốc thăm để bốc thử trước giờ bốc chính thức.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ: 2 sân chạy song song, mỗi lượt 15 phút, nghỉ 5 phút giữa các lượt (10 phút trước trận Đua 80); vòng nhánh và bán kết nghỉ ít nhất 25 phút giữa 2 trận của cùng 1 vận động viên, play-off và chung kết nghỉ 15 phút.</p>
+            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu xếp đan xen theo lượt để vận động viên được nghỉ ít nhất 15 phút giữa 2 trận: vòng nhánh 08:30–11:30, nghỉ trưa đến 13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
@@ -1091,7 +1632,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>
-            <p>Vô Địch Đồng Đội (Giải Nhất): đội vô địch chung kết. Giải Nhì Đồng Đội: đội thua chung kết. Giải Ba Đồng Đội: 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3). Giải Khuyến khích: đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
+            <p>Giải Nhất: Cúp + huy chương + phong bì dưới 1 tỷ — đội vô địch chung kết. Giải Nhì: Huy chương + phong bì dưới 500 triệu — đội thua chung kết. Đồng Giải Ba: Huy chương + phong bì dưới 200 triệu — 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3). Giải Khuyến khích: Huy chương + 10 cốc bia — đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
           </section>
         </div>
       </Card>

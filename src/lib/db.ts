@@ -154,6 +154,11 @@ export async function ensureSchema(): Promise<void> {
     ended_at TEXT,
     duration_seconds INTEGER,
     finished_by TEXT,
+    toss_winner_team INTEGER,
+    toss_choice TEXT,
+    toss_serve_team INTEGER,
+    toss_first_server TEXT,
+    toss_first_receiver TEXT,
     created_at TEXT NOT NULL
   )`);
   await query(`CREATE TABLE IF NOT EXISTS draw_events (
@@ -180,7 +185,48 @@ export async function ensureSchema(): Promise<void> {
     delta_b INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   )`);
+  // Migration cho DB da ton tai (bang matches da tao truoc khi co cot tung
+  // xu): them cot neu chua co. pg-mem ho tro ADD COLUMN IF NOT EXISTS;
+  // neu khong thi kiem tra information_schema roi them.
+  for (const col of [
+    'toss_winner_team INTEGER',
+    'toss_choice TEXT',
+    'toss_serve_team INTEGER',
+    'toss_first_server TEXT',
+    'toss_first_receiver TEXT',
+  ]) {
+    try {
+      await query(`ALTER TABLE matches ADD COLUMN IF NOT EXISTS ${col}`);
+    } catch {
+      const r = await query<{ n: string }>(
+        `SELECT 1 AS n FROM information_schema.columns WHERE table_name='matches' AND column_name=$1`,
+        [col.split(' ')[0]],
+      );
+      if (r.rows.length === 0) {
+        await query(`ALTER TABLE matches ADD COLUMN ${col}`);
+      }
+    }
+  }
+  // Co trang thai: branch_locked (da chia nhanh 1 lan), redraw_used
+  // (da dung "Boc lai 1 luot"). Mac dinh '0', resetDraw dua ve '0'.
+  await query(
+    `INSERT INTO meta (key, value) VALUES ('branch_locked','0'), ('redraw_used','0') ON CONFLICT (key) DO NOTHING`,
+  );
   schemaReady = true;
+}
+
+export async function getMeta(key: string): Promise<string | null> {
+  await ensureSchema();
+  const r = await query<{ value: string }>(`SELECT value FROM meta WHERE key = $1`, [key]);
+  return r.rows.length ? String(r.rows[0].value) : null;
+}
+
+export async function setMeta(key: string, value: string): Promise<void> {
+  await ensureSchema();
+  await query(
+    `INSERT INTO meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [key, value],
+  );
 }
 
 // Seed du lieu ban dau — chi khi bang players dang trong.
