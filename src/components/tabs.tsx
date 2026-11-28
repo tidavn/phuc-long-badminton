@@ -904,7 +904,7 @@ export function StandingsTab({ state }: TabProps) {
                     <th className="text-center">Thua</th>
                     <th className="text-center">Điểm ghi</th>
                     <th className="text-center">Điểm thua</th>
-                    <th className="text-center">Hiệu số</th>
+                    <th className="text-center">Điểm</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -924,7 +924,7 @@ export function StandingsTab({ state }: TabProps) {
               </table>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Xếp theo: số cặp thắng → hiệu số (+1 thắng cặp / −1 thua cặp) → tổng điểm ghi. {b.id === 'N1' ? 'Nhất nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off.' : 'Nhất nhánh 2 vào bán kết 2, nhì vào play-off.'}
+              Xếp theo: điểm (+1 thắng cặp / −1 thua cặp) → tổng điểm ghi. {b.id === 'N1' ? 'Nhất nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off.' : 'Nhất nhánh 2 vào bán kết 2, nhì vào play-off.'}
             </p>
           </Card>
         );
@@ -1071,11 +1071,11 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng CẶP (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc. Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng cặp. Đội thắng cặp được tính 1 trận thắng và hiệu số +1 cho vòng nhánh (đội thua −1) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng cặp và được +1). Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
+            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng CẶP (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc và được +1 điểm cho vòng nhánh (đội thua −1 điểm) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng cặp và được +1 điểm). Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng cặp và được +1 điểm. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
-            <p>Xếp theo số cặp thắng, rồi hiệu số (+1 mỗi cặp thắng, −1 mỗi cặp thua), rồi tổng điểm ghi. Nhất Nhánh 1 vào bán kết 1, nhì Nhánh 1 vào bán kết 2, ba Nhánh 1 vào play-off; nhất Nhánh 2 vào bán kết 2, nhì Nhánh 2 vào play-off. Thắng play-off vào bán kết 1.</p>
+            <p>Xếp theo điểm (+1 mỗi cặp thắng, −1 mỗi cặp thua), rồi tổng điểm ghi (điểm kiếm được). Nhất Nhánh 1 vào bán kết 1, nhì Nhánh 1 vào bán kết 2, ba Nhánh 1 vào play-off; nhất Nhánh 2 vào bán kết 2, nhì Nhánh 2 vào play-off. Thắng play-off vào bán kết 1.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">4. Bốc thăm</h3>

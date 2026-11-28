@@ -235,7 +235,9 @@ function computeStandings(
       rb.points_against += m.score_a;
     }
   }
-  rows.sort((x, y) => y.won - x.won || y.diff - x.diff || y.points_for - x.points_for || x.team_id - y.team_id);
+  // Xep hang theo DIEM truoc: thang cap +1, thua cap -1 (khong xep theo
+  // so cap thang). Neu bang diem thi xet tong diem ghi (diem kiem duoc).
+  rows.sort((x, y) => y.diff - x.diff || y.points_for - x.points_for || x.team_id - y.team_id);
   return { rows, complete };
 }
 
