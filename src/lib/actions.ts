@@ -70,6 +70,32 @@ function displayScore(m: DbMatch, carried: { a: number; b: number }): { a: numbe
   return { a: m.score_a, b: m.score_b };
 }
 
+// Doi nao cham 80 tong TRUOC, phat lai tu lich su bam tran 4
+// (score_events) cong voi diem goc hien tai. Chi dung khi ca 2 tong deu
+// >= 80 — luc do tong hien tai khong noi duoc ai cham truoc (khoa cham-80
+// se mat neu tinh lai tu tong). Tra null neu khong co lich su (diem nhap
+// tay, lich su da bi xoa) hoac khong doi nao cham 80 trong lich su — luc
+// do dung luat tong de tinh.
+async function firstTo80Side(pairingId: string, carried: { a: number; b: number }): Promise<'a' | 'b' | null> {
+  const ms = await getPairingMatches(pairingId);
+  const m4 = ms.find((x) => x.match_no === 4);
+  if (!m4) return null;
+  const { rows } = await query<{ delta_a: number; delta_b: number }>(
+    `SELECT delta_a, delta_b FROM score_events WHERE match_id=$1 ORDER BY id ASC`,
+    [m4.id],
+  );
+  if (rows.length === 0) return null;
+  let a = carried.a;
+  let b = carried.b;
+  for (const ev of rows) {
+    a += ev.delta_a;
+    b += ev.delta_b;
+    if (a >= 80) return 'a';
+    if (b >= 80) return 'b';
+  }
+  return null;
+}
+
 interface Ctx {
   players: DbPlayer[];
   teams: { id: number; name: string; branch: string | null }[];
@@ -137,8 +163,54 @@ function resolveSlot(slot: string, ctx: Ctx): number | null {
     const k = Number(slot.slice(3));
     return ctx.standings.N2[k - 1]?.team_id ?? null;
   }
-  if (slot.endsWith('W')) return ctx.winners[slot.slice(0, -1)] ?? null;
+  if (slot.endsWith('W')) {
+    // Slot doi thang (PO-01W, BK-01W, ...): chi co doi khi cap nguon that
+    // su da danh xong (tran 4 finished). Neu chi dua vao winner_team_id
+    // thi chot tay doi thang cho cap chua danh se mo khoa cap sau ngay
+    // (trong tai co the cho danh ban ket truoc play-off).
+    const src = slot.slice(0, -1);
+    const ms = ctx.matchesByPairing.get(src) ?? [];
+    const m4 = ms.find((m) => m.match_no === 4);
+    if (m4?.status !== 'finished') return null;
+    return ctx.winners[src] ?? null;
+  }
   return null;
+}
+
+// Cap nao phu thuoc vao cap nay (qua xep hang nhanh hoac slot doi thang).
+// Dung de chan sua diem / dat lai cap truoc khi cap sau da bat dau — neu
+// khong, doi thang cap / xep hang doi se lam roi bracket (doi thang mo
+// coi, cap sau co doi null, tran dang danh mat ten 1 ben).
+const DOWNSTREAM: Record<string, string[]> = {
+  'N1-01': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
+  'N1-02': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
+  'N1-03': ['PO-01', 'BK-01', 'BK-02', 'CK-01'],
+  'N2-01': ['PO-01', 'BK-02', 'CK-01'],
+  'PO-01': ['BK-01', 'CK-01'],
+  'BK-01': ['CK-01'],
+  'BK-02': ['CK-01'],
+  'CK-01': [],
+};
+async function downstreamStarted(pairingId: string): Promise<boolean> {
+  const ids = DOWNSTREAM[pairingId] ?? [];
+  if (ids.length === 0) return false;
+  // Doc het tran dang/lam xong roi loc o JS (32 tran, nhe) thay vi dung
+  // ANY($1) — tranh khac biet tham so mang giua pg-mem va Postgres.
+  const { rows } = await query<{ pairing_id: string; status: string }>(
+    `SELECT pairing_id, status FROM matches WHERE status <> 'scheduled'`,
+  );
+  return rows.some((r) => ids.includes(r.pairing_id));
+}
+async function guardDownstream(pairingId: string): Promise<void> {
+  if (await downstreamStarted(pairingId)) {
+    throw err('Cặp đấu sau đã bắt đầu thi đấu, không sửa cặp này được nữa. Liên hệ ban tổ chức nếu cần sửa.');
+  }
+}
+// Chan ghi diem tran chua du 2 doi (1 ben con cho ket qua vong truoc).
+// Neu khong, trong tai co the bam diem cho tran "doi A vs Chua xep doi".
+async function guardTeamsSet(pairingId: string): Promise<void> {
+  const { teamA, teamB } = await resolvePairingTeams(pairingId);
+  if (teamA == null || teamB == null) throw err('Cặp đấu chưa đủ 2 đội (một đội còn chờ kết quả vòng trước).');
 }
 
 function computeStandings(
@@ -709,6 +781,10 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const delta = Number(body.delta);
       if (!matchId || (side !== 'a' && side !== 'b') || (delta !== 1 && delta !== -1)) throw err('Thao tác tính điểm không hợp lệ.');
       const m = await getMatch(matchId);
+      await guardTeamsSet(m.pairing_id);
+      // Cap sau da bat dau thi khong sua diem cap nay nua (doi diem co
+      // the doi doi thang cap / xep hang, lam roi bracket).
+      await guardDownstream(m.pairing_id);
       if (m.status === 'finished' && delta === 1) throw err('Trận đã kết thúc, không cộng thêm được. Muốn sửa hãy mở lại trận.');
       // Tran 4 chi duoc ghi diem khi M1-M3 da xong (diem goc moi du).
       if (m.match_no === 4) {
@@ -751,6 +827,8 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'undoLastPoint': {
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
+      await guardTeamsSet(m.pairing_id);
+      await guardDownstream(m.pairing_id);
       const { rows } = await query<{ id: number; delta_a: number; delta_b: number }>(
         `SELECT * FROM score_events WHERE match_id=$1 ORDER BY id DESC LIMIT 1`,
         [matchId],
@@ -774,6 +852,8 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const rawA = body.scoreA;
       const rawB = body.scoreB;
       const m = await getMatch(matchId);
+      await guardTeamsSet(m.pairing_id);
+      await guardDownstream(m.pairing_id);
       if (rawA === null && rawB === null) {
         // Xoa trang diem -> tran ve chua dau.
         await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
@@ -822,6 +902,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'startMatch': {
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
+      await guardTeamsSet(m.pairing_id);
       if (m.status === 'finished') throw err('Trận đã kết thúc.');
       const ownA = m.score_a ?? 0;
       const ownB = m.score_b ?? 0;
@@ -834,6 +915,8 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'endMatch': {
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
+      await guardTeamsSet(m.pairing_id);
+      await guardDownstream(m.pairing_id);
       if (m.status === 'finished') throw err('Trận đã kết thúc rồi.');
       if (m.status === 'scheduled') throw err('Trận chưa bắt đầu.');
       const totalA = m.score_a ?? 0;
@@ -854,6 +937,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       // ket thuc lai tran).
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
+      await guardDownstream(m.pairing_id);
       if (m.status !== 'finished') throw err('Trận chưa kết thúc.');
       await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
@@ -876,6 +960,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'resetMatch': {
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
+      await guardDownstream(m.pairing_id);
       await query(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       await query(`DELETE FROM score_events WHERE match_id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
@@ -886,6 +971,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const pairingId = String(body.pairingId ?? '');
       const ms = await getPairingMatches(pairingId);
       if (ms.length === 0) throw err('Không tìm thấy cặp đấu.');
+      await guardDownstream(pairingId);
       await withClient(async (q) => {
         await q('BEGIN');
         try {
@@ -919,14 +1005,27 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         if (m4 && m4.status === 'finished') {
           const d = displayScore(m4, carried);
           if (d.a != null && d.b != null) {
-            const matchWin = isMatchWon(4, m4.score_a ?? 0, m4.score_b ?? 0);
-            const byTotal = tieWinnerByTotal(d.a, d.b);
-            const w = byTotal ?? tieWinnerByHigherTotal(d.a, d.b, matchWin);
+            // Ca 2 tong deu >= 80 thi phai giu khoa "doi cham 80 truoc":
+            // tinh lai tu tong se tra ve doi tong cao hon / thang tran 4,
+            // lam mat doi da cham 80 truoc (vd. tong 80-80 ma A cham truoc).
+            let w: 'a' | 'b' | null = null;
+            if (d.a >= 80 && d.b >= 80) w = await firstTo80Side(pairingId, carried);
+            if (w == null) {
+              const matchWin = isMatchWon(4, m4.score_a ?? 0, m4.score_b ?? 0);
+              const byTotal = tieWinnerByTotal(d.a, d.b);
+              w = byTotal ?? tieWinnerByHigherTotal(d.a, d.b, matchWin);
+            }
             backfill = w === 'a' ? teamA : w === 'b' ? teamB : null;
           }
         }
         await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=FALSE WHERE id=$2`, [backfill, pairingId]);
       } else {
+        // Chi duoc chot tay doi thang SAU KHI tran 4 da ket thuc (de sua
+        // ket qua). Chot truoc gio mo khoa cap sau (resolveSlot doc
+        // winner_team_id) va lam Vinh danh hien sai.
+        const ms0 = await getPairingMatches(pairingId);
+        const m40 = ms0.find((x) => x.match_no === 4);
+        if (!m40 || m40.status !== 'finished') throw err('Chỉ chốt tay đội thắng sau khi trận 4 đã kết thúc. Hãy nhập điểm trận 4 trước.');
         const { teamA, teamB } = await resolvePairingTeams(pairingId);
         if (teamId !== teamA && teamId !== teamB) throw err('Đội thắng phải là 1 trong 2 đội của cặp đấu.');
         await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=TRUE WHERE id=$2`, [teamId, pairingId]);

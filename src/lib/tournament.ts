@@ -157,13 +157,25 @@ export interface PrizeWinner {
 export interface Prizes {
   champion: PrizeWinner | null; // Vo dich — thang CK-01
   runnerUp: PrizeWinner | null; // Nhi — thua CK-01
-  third: PrizeWinner[]; // Ba — 2 doi thua BK-01, BK-02
+  // Ba — 2 doi thua BK-01/BK-02, giu rieng tung ban ket (khong dung mang
+  // loc: neu chi 1 ban ket xong thi doi thua ban ket do se bi gan nham
+  // sang nhan "ban ket 1").
+  third: { bk1: PrizeWinner | null; bk2: PrizeWinner | null };
   fifth: PrizeWinner | null; // Khuyen khich — thua PO-01
   anyDecided: boolean; // Da co it nhat 1 giai duoc xac dinh
   allDecided: boolean; // Giai da ket thuc (da co vo dich)
 }
+function isDecided(p: PairingState | undefined): p is PairingState {
+  // Chi tinh giai khi cap that su da danh xong: tran 4 ket thuc VA co doi
+  // thang. Rieng dieu kien tran 4 la quan trong — trong tai co the chot
+  // tay doi thang (setPairingWinner) cho cap chua danh; neu chi dua vao
+  // winner_team_id thi muc Vinh danh se hien giai cho cap chua danh xong
+  // (ke ca "Giai dau da ket thuc" khi chung ket chua danh).
+  if (!p || p.winner_team_id == null) return false;
+  return p.matches.find((m) => m.match_no === 4)?.status === 'finished';
+}
 function loserOf(p: PairingState | undefined): PrizeWinner | null {
-  if (!p || p.winner_team_id == null) return null;
+  if (!isDecided(p)) return null;
   if (p.winner_team_id === p.team_a_id) {
     return p.team_b_id != null ? { teamId: p.team_b_id, teamName: p.team_b_name ?? `Đội ${p.team_b_id}` } : null;
   }
@@ -173,7 +185,7 @@ function loserOf(p: PairingState | undefined): PrizeWinner | null {
   return null;
 }
 function winnerOf(p: PairingState | undefined): PrizeWinner | null {
-  if (!p || p.winner_team_id == null) return null;
+  if (!isDecided(p)) return null;
   if (p.winner_team_id === p.team_a_id) return { teamId: p.team_a_id!, teamName: p.team_a_name ?? `Đội ${p.team_a_id}` };
   if (p.winner_team_id === p.team_b_id) return { teamId: p.team_b_id!, teamName: p.team_b_name ?? `Đội ${p.team_b_id}` };
   return null;
@@ -186,9 +198,9 @@ export function computePrizes(state: FullState): Prizes {
   const po = byId.get('PO-01');
   const champion = winnerOf(ck);
   const runnerUp = loserOf(ck);
-  const third = [loserOf(bk1), loserOf(bk2)].filter((x): x is PrizeWinner => x != null);
+  const third = { bk1: loserOf(bk1), bk2: loserOf(bk2) };
   const fifth = loserOf(po);
-  const anyDecided = champion != null || runnerUp != null || third.length > 0 || fifth != null;
+  const anyDecided = champion != null || runnerUp != null || third.bk1 != null || third.bk2 != null || fifth != null;
   return { champion, runnerUp, third, fifth, anyDecided, allDecided: champion != null };
 }
 

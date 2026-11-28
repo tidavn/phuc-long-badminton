@@ -62,6 +62,13 @@ function ScoreLine({ m }: { m: MatchState }) {
   );
 }
 
+// Cap da danh xong = tran 4 da ket thuc. Dung cho nhan "Da dau xong" va
+// banner vo dich: chi dua vao winner_team_id thi sai khi trong tai chot
+// tay doi thang cho cap chua danh, hoac khi tran 4 dang duoc mo lai sua.
+function isTieFinished(p: PairingState): boolean {
+  return p.matches.find((m) => m.match_no === 4)?.status === 'finished';
+}
+
 // BANG THANG CAP — hien to, ro o dau the cap trong tab Nhap diem ngay
 // khi tran 4 ket thuc: doi thang (to, vang), doi thua, diem tung tran,
 // tong diem va ly do thang (cham 80 truoc hay tong cao hon). De trong tai
@@ -74,7 +81,17 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
   const loserName = p.winner_team_id === p.team_a_id ? p.team_b_name : p.team_a_name;
   const totalA = m4.score_a;
   const totalB = m4.score_b;
-  const reached80 = totalA >= 80 || totalB >= 80;
+  // Ly do thang phai tinh theo tong cua DOI THANG, khong phai "co ben nao
+  // cham 80": neu doi thang do chot tay ma tong thap hon (vd. 79-81) thi
+  // ghi "cham 80 truoc" la sai — doi thang chua tung cham 80.
+  const winnerTotal = p.winner_team_id === p.team_a_id ? totalA : totalB;
+  const loserTotal = p.winner_team_id === p.team_a_id ? totalB : totalA;
+  const reason =
+    winnerTotal >= 80
+      ? 'Chạm 80 tổng trước'
+      : winnerTotal > loserTotal
+        ? 'Thắng nhờ tổng cao hơn'
+        : 'Do trọng tài quyết định';
   const scoreLine = p.matches
     .map((m) => {
       if (m.score_a == null || m.score_b == null) return '–';
@@ -88,7 +105,7 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
       <p className="text-sm font-bold text-slate-600">thắng {loserName ?? '—'}</p>
       <p className="mt-2 text-sm font-bold text-[#2e1065]">Điểm các trận: {scoreLine}</p>
       <p className="text-sm text-slate-700">
-        Tổng điểm {totalA}–{totalB} · {reached80 ? 'Chạm 80 tổng trước' : 'Không đội nào chạm 80 — thắng nhờ tổng cao hơn'}
+        Tổng điểm {totalA}–{totalB} · {reason}
       </p>
     </div>
   );
@@ -147,8 +164,8 @@ export function HonorsSection({ state }: { state: FullState }) {
       {/* Thu tu giai: Nhat > Nhi > dong Giai Ba > Khuyen khich (cuoi cung). */}
       {slot('🥈', 'Giải Nhì Đồng Đội', 'Đội thua chung kết', prizes.runnerUp)}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 1', prizes.third[0] ?? null)}
-        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 2', prizes.third[1] ?? null)}
+        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 1', prizes.third.bk1)}
+        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 2', prizes.third.bk2)}
       </div>
       <div className="mt-3">{slot('🎖️', 'Giải Khuyến khích', 'Đội thua play-off · Hạng 5', prizes.fifth)}</div>
       {!prizes.allDecided && <p className="mt-3 text-center text-xs text-slate-500">Các giải còn lại sẽ xuất hiện tại đây ngay khi trận đấu loại trực tiếp tương ứng kết thúc.</p>}
@@ -654,7 +671,7 @@ export function ScheduleTab({ state }: TabProps) {
         <Card key={p.id}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-extrabold text-[#2e1065]">{p.label} · {p.id}</h3>
-            {p.winner_team_id && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
+            {isTieFinished(p) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
           </div>
           <p className="mt-1 text-sm font-bold">
             {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
@@ -815,10 +832,10 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
         </p>
       </Card>
       {state.pairings.map((p) => (
-        <Card key={p.id} className={p.winner_team_id ? 'border-amber-300' : ''}>
+        <Card key={p.id} className={isTieFinished(p) ? 'border-amber-300' : ''}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-extrabold text-[#2e1065]">{p.label} · {p.id}</h3>
-            {p.winner_team_id && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
+            {isTieFinished(p) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
           </div>
           <p className="mt-1 text-sm font-bold">{p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}</p>
           <TieWinnerBanner p={p} />
@@ -915,7 +932,9 @@ export function StandingsTab({ state }: TabProps) {
 // ---------------- So do xuong ca ----------------
 function PairingCard({ p, highlight = false }: { p: PairingState; highlight?: boolean }) {
   const played = p.matches.filter((m) => m.status !== 'scheduled').length;
-  const status = p.matches.some((m) => m.status === 'live') ? 'Đang đấu' : p.winner_team_id ? 'Đã xong' : played > 0 ? 'Đang đấu' : 'Chưa đấu';
+  // "Da xong" chi khi tran 4 ket thuc that — dung winner_team_id tho se
+  // ghi "Da xong" cho cap duoc chot tay truoc gio (chua danh).
+  const status = p.matches.some((m) => m.status === 'live') ? 'Đang đấu' : isTieFinished(p) ? 'Đã xong' : played > 0 ? 'Đang đấu' : 'Chưa đấu';
   const scoreText = p.matches
     .map((m) => {
       if (m.score_a == null || m.score_b == null) return '–';
@@ -956,7 +975,9 @@ function Arrow() {
 export function BracketTab({ state }: TabProps) {
   const byId = new Map(state.pairings.map((p) => [p.id, p]));
   const ck = byId.get('CK-01');
-  const champion = ck?.winner_team_id;
+  // Chi vinh danh vo dich khi chung ket that su da danh xong (tran 4 ket
+  // thuc) — trong tai chot tay doi thang truoc gio thi chua tinh.
+  const champion = ck && isTieFinished(ck) ? ck.winner_team_id : undefined;
   const n1 = state.standings.filter((s) => s.branch === 'N1');
   const n2 = state.standings.filter((s) => s.branch === 'N2');
   const dest = (branch: 'N1' | 'N2', rank: number): string => {
@@ -1022,7 +1043,9 @@ export function BracketTab({ state }: TabProps) {
             <div key={p.id} className="flex items-center justify-between rounded-xl bg-violet-50 px-3 py-2">
               <span className="font-bold text-[#2e1065]">{p.label} · {p.id}</span>
               <span>{p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}</span>
-              <span className="font-bold text-amber-700">{p.winner_team_id ? `Thắng: Đội ${p.winner_team_id}` : 'Chưa đấu'}</span>
+              <span className="font-bold text-amber-700">
+                {isTieFinished(p) && p.winner_team_id ? `Thắng: Đội ${p.winner_team_id}` : isTieFinished(p) ? 'Đã xong' : 'Chưa đấu'}
+              </span>
             </div>
           ))}
         </div>
