@@ -29,7 +29,7 @@ export const TOURNAMENT = {
   matchRefMinutes: 15,
   breakMinutes: 5,
   breakBeforeDeciderMinutes: 10,
-  expectedFinish: '~17:20',
+  expectedFinish: '~15:35',
 };
 
 export const CLUB = {
@@ -293,53 +293,60 @@ export interface SchedOutput {
   end: string;
   court: number;
 }
-// --- Lich thi dau co dinh theo lich nhanh moi ---
-// Lich nhanh moi (08:30-11:30, moi tran 15 phut, nghi it nhat 15 phut),
-// PO 13:00, BK-02 14:15, BK-01 14:35, CK 16:10-17:20. Da duyet bang
-// tim kiem day du: 120 phut san trong la muc san (khong the 0 vi luat
-// nghi 15 phut), nhanh ket thuc 11:30, an trua 11:30-13:00.
+// --- Lich thi dau co dinh theo lich nhanh thiet ke lai ---
+// Lich nhanh moi (08:30-11:00): bat dau tu Luot 1 (N1-01) luc 08:30,
+// moi luot danh lan luot Tran 1 (B1+B2) -> Tran 2 (A+Nu) -> Tran 3
+// (B1+Nu) -> Tran 4 (A+B2). San 1 danh Nhanh 1, San 2 danh Nhanh 2;
+// Nhanh 2 xong luc 09:30 thi San 2 phu danh Nhanh 1 luon (nhan Luot 3,
+// dan xen voi Luot 2 o San 1 sao cho doi chung khong bao gio phai co mat
+// o 2 san cung luc) — 4 o "Cho doi chung" la bat kha khang vi doi chung
+// dang ban dau o san ben. Khong nghi trua: lich chay xuyen suot,
+// PO 11:15, BK-02 12:30, BK-01 12:50, CK 14:25-15:35.
 // Lich co dinh (phut tinh tu 08:30) + san co dinh cho moi tran:
 const FIXED_SCHEDULE: Record<string, { court: number; startMin: number }> = {
-  'N1-01-M1': { court: 1, startMin: 60 },
-  'N1-01-M2': { court: 2, startMin: 0 },
-  'N1-01-M3': { court: 1, startMin: 150 },
-  'N1-01-M4': { court: 2, startMin: 165 },
-  'N1-02-M1': { court: 1, startMin: 30 },
-  'N1-02-M2': { court: 2, startMin: 60 },
+  'N1-01-M1': { court: 1, startMin: 0 },
+  'N1-01-M2': { court: 1, startMin: 15 },
+  'N1-01-M3': { court: 1, startMin: 30 },
+  'N1-01-M4': { court: 1, startMin: 45 },
+  'N1-02-M1': { court: 1, startMin: 60 },
+  'N1-02-M2': { court: 1, startMin: 75 },
   'N1-02-M3': { court: 1, startMin: 90 },
-  'N1-02-M4': { court: 2, startMin: 105 },
-  'N1-03-M1': { court: 1, startMin: 0 },
-  'N1-03-M2': { court: 2, startMin: 30 },
-  'N1-03-M3': { court: 1, startMin: 120 },
-  'N1-03-M4': { court: 1, startMin: 135 },
-  'N2-01-M1': { court: 2, startMin: 90 },
-  'N2-01-M2': { court: 2, startMin: 75 },
-  'N2-01-M3': { court: 2, startMin: 120 },
-  'N2-01-M4': { court: 2, startMin: 135 },
-  'PO-01-M1': { court: 1, startMin: 270 },
-  'PO-01-M2': { court: 2, startMin: 270 },
-  'PO-01-M3': { court: 1, startMin: 300 },
-  'PO-01-M4': { court: 1, startMin: 325 },
-  'BK-01-M1': { court: 1, startMin: 365 },
-  'BK-01-M2': { court: 2, startMin: 365 },
-  'BK-01-M3': { court: 1, startMin: 405 },
-  'BK-01-M4': { court: 1, startMin: 430 },
-  'BK-02-M1': { court: 1, startMin: 345 },
-  'BK-02-M2': { court: 2, startMin: 345 },
-  'BK-02-M3': { court: 1, startMin: 385 },
-  'BK-02-M4': { court: 2, startMin: 430 },
-  'CK-01-M1': { court: 1, startMin: 460 },
-  'CK-01-M2': { court: 2, startMin: 460 },
-  'CK-01-M3': { court: 1, startMin: 490 },
-  'CK-01-M4': { court: 1, startMin: 515 },
+  'N1-02-M4': { court: 1, startMin: 120 },
+  'N1-03-M1': { court: 2, startMin: 75 },
+  'N1-03-M2': { court: 2, startMin: 105 },
+  'N1-03-M3': { court: 2, startMin: 120 },
+  'N1-03-M4': { court: 2, startMin: 135 },
+  'N2-01-M1': { court: 2, startMin: 0 },
+  'N2-01-M2': { court: 2, startMin: 15 },
+  'N2-01-M3': { court: 2, startMin: 30 },
+  'N2-01-M4': { court: 2, startMin: 45 },
+  'PO-01-M1': { court: 1, startMin: 165 },
+  'PO-01-M2': { court: 2, startMin: 165 },
+  'PO-01-M3': { court: 1, startMin: 195 },
+  'PO-01-M4': { court: 1, startMin: 220 },
+  'BK-01-M1': { court: 1, startMin: 260 },
+  'BK-01-M2': { court: 2, startMin: 260 },
+  'BK-01-M3': { court: 1, startMin: 300 },
+  'BK-01-M4': { court: 1, startMin: 325 },
+  'BK-02-M1': { court: 1, startMin: 240 },
+  'BK-02-M2': { court: 2, startMin: 240 },
+  'BK-02-M3': { court: 1, startMin: 280 },
+  'BK-02-M4': { court: 2, startMin: 325 },
+  'CK-01-M1': { court: 1, startMin: 355 },
+  'CK-01-M2': { court: 2, startMin: 355 },
+  'CK-01-M3': { court: 1, startMin: 385 },
+  'CK-01-M4': { court: 1, startMin: 410 },
 };
 // Moc san giai doan (phut tu 08:30): giai doan sau khong bat dau som hon
-// moc nay ke ca khi giai doan truoc ket thuc som — giu gio an trua.
+// moc nay ke ca khi giai doan truoc ket thuc som — giu khoang nghi toi
+// thieu cho doi vao vong sau (thang PO nghi 25' truoc BK-01, 2 doi vao
+// chung ket nghi 15' sau ban ket; doi vua xong luot cuoi vong nhanh
+// nghi 15' truoc PO).
 const STAGE_FLOOR_MIN: Record<PairingStage, number> = {
   branch: 0,
-  playoff: 270,
-  semi: 345,
-  final: 460,
+  playoff: 165,
+  semi: 240,
+  final: 355,
 };
 
 export function computeSlotSchedule(inputs: SchedInput[], nowMs: number = Date.now()): Map<string, SchedOutput> {
