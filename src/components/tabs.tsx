@@ -8,9 +8,11 @@ import {
   MATCH_DEFS,
   POSITION_LABEL,
   POSITIONS,
+  buildFlatSchedule,
   computePrizes,
   fmtClock,
   fmtTimeVN,
+  matchContentLabel,
   type FullState,
   type MatchState,
   type PairingState,
@@ -700,17 +702,64 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
 }
 
 // ---------------- Tab Lich thi dau ----------------
+// Luoi san vong nhanh (gio co dinh theo lich da chot): moi o la 1 tran
+// (ma luot + so tran) hoac null = san nghi 15 phut. Nhan noi dung tran
+// (Đôi Nam...) suy tu so tran — xem matchContentLabel.
+const BRANCH_GRID: [string, { tie: string; no: number } | null, { tie: string; no: number } | null][] = [
+  ['08:30', { tie: 'N1-03', no: 1 }, { tie: 'N1-01', no: 2 }],
+  ['09:00', { tie: 'N1-02', no: 1 }, { tie: 'N1-03', no: 2 }],
+  ['09:30', { tie: 'N1-01', no: 1 }, { tie: 'N1-02', no: 2 }],
+  ['09:45', null, { tie: 'N2-01', no: 2 }],
+  ['10:00', { tie: 'N1-02', no: 3 }, { tie: 'N2-01', no: 1 }],
+  ['10:15', null, { tie: 'N1-02', no: 4 }],
+  ['10:30', { tie: 'N1-03', no: 3 }, { tie: 'N2-01', no: 3 }],
+  ['10:45', { tie: 'N1-03', no: 4 }, { tie: 'N2-01', no: 4 }],
+  ['11:00', { tie: 'N1-01', no: 3 }, null],
+  ['11:15', null, { tie: 'N1-01', no: 4 }],
+];
+
+function GridCell({ cell }: { cell: { tie: string; no: number } | null }) {
+  if (!cell) return <td className="text-slate-400">Nghỉ 15′</td>;
+  return (
+    <td className="font-semibold">
+      {cell.tie} · Trận {cell.no}
+      <span className="block text-xs font-semibold text-slate-500">{matchContentLabel(cell.no)}</span>
+    </td>
+  );
+}
+
 export function ScheduleTab({ state }: TabProps) {
+  // Lich chi co sau khi boc tham xong 15/15 VA da chia nhanh (3 doi N1,
+  // 2 doi N2) — truoc do chi bao trang thai, khong hien lich voi doi
+  // chua xac dinh (logic o buildFlatSchedule).
+  const sched = buildFlatSchedule(state);
+  const intro = (
+    <Card>
+      <p className="text-sm text-slate-700">
+        <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:30, mỗi trận 15 phút, vận động viên được <b>nghỉ ít nhất 15 phút</b> giữa 2 trận; nghỉ trưa 11:30–13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.
+      </p>
+      <p className="mt-2 text-sm text-slate-700">
+        Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
+      </p>
+    </Card>
+  );
+  if (!sched.ready) {
+    const msg = !state.draw_status.done
+      ? `Chưa có lịch thi đấu. Lịch chỉ được lập sau khi bốc thăm xong 15/15 lượt và chia nhánh xong. Hiện bốc thăm mới được ${sched.drawnCount}/15 lượt — hãy sang tab Bốc thăm để bốc thăm trước, bốc xong bấm Chia Nhánh thì lịch thi đấu mới hiện ở đây.`
+      : 'Đã bốc thăm xong 15/15 lượt nhưng chưa chia nhánh. Hãy sang tab Bốc thăm bấm Chia Nhánh (3 đội Nhánh 1, 2 đội Nhánh 2) — chia nhánh xong lịch thi đấu mới hiện ở đây.';
+    return (
+      <div className="space-y-4">
+        {intro}
+        <Card>
+          <SectionTitle>Lịch thi đấu</SectionTitle>
+          <p className="mt-1 text-sm text-slate-600">{msg}</p>
+        </Card>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
-      <Card>
-        <p className="text-sm text-slate-700">
-          <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:30, mỗi trận 15 phút, vận động viên được <b>nghỉ ít nhất 15 phút</b> giữa 2 trận; nghỉ trưa 11:30–13:00, play-off 13:00, bán kết 14:15–15:40, chung kết 16:10–17:20.
-        </p>
-        <p className="mt-2 text-sm text-slate-700">
-          Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
-        </p>
-      </Card>
+      {intro}
       <Card>
         <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:30)</SectionTitle>
         <div className="overflow-x-auto">
@@ -723,22 +772,11 @@ export function ScheduleTab({ state }: TabProps) {
               </tr>
             </thead>
             <tbody>
-              {[
-                ['08:30', 'N1-03 · Trận 1', 'N1-01 · Trận 2'],
-                ['09:00', 'N1-02 · Trận 1', 'N1-03 · Trận 2'],
-                ['09:30', 'N1-01 · Trận 1', 'N1-02 · Trận 2'],
-                ['09:45', 'Nghỉ', 'N2-01 · Trận 2'],
-                ['10:00', 'N1-02 · Trận 3', 'N2-01 · Trận 1'],
-                ['10:15', 'Nghỉ', 'N1-02 · Trận 4'],
-                ['10:30', 'N1-03 · Trận 3', 'N2-01 · Trận 3'],
-                ['10:45', 'N1-03 · Trận 4', 'N2-01 · Trận 4'],
-                ['11:00', 'N1-01 · Trận 3', 'Nghỉ'],
-                ['11:15', 'Nghỉ', 'N1-01 · Trận 4'],
-              ].map(([time, c1, c2]) => (
+              {BRANCH_GRID.map(([time, c1, c2]) => (
                 <tr key={time} className="border-t border-violet-50">
                   <td className="py-1.5 font-black text-[#2e1065]">{time}</td>
-                  <td className={c1 === 'Nghỉ' ? 'text-slate-400' : 'font-semibold'}>{c1}</td>
-                  <td className={c2 === 'Nghỉ' ? 'text-slate-400' : 'font-semibold'}>{c2}</td>
+                  <GridCell cell={c1} />
+                  <GridCell cell={c2} />
                 </tr>
               ))}
             </tbody>
@@ -746,27 +784,26 @@ export function ScheduleTab({ state }: TabProps) {
         </div>
         <p className="mt-2 text-xs text-slate-500">Vòng nhánh kết thúc 11:30. Nghỉ trưa đến 13:00 rồi đấu play-off, bán kết, chung kết.</p>
       </Card>
-      {state.pairings.map((p) => (
-        <Card key={p.id}>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-extrabold text-[#2e1065]">{p.label} · {p.id}</h3>
-            {isTieFinished(p) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
-          </div>
-          <p className="mt-1 text-sm font-bold">
-            {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
-          </p>
-          <TieWinnerBanner p={p} />
-          <div className="mt-2 space-y-1">
-            {p.matches.map((m) => (
-              <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-sm">
-                <span className="w-32 font-semibold">Trận {m.match_no} · Sân {m.court}</span>
+      <Card>
+        <SectionTitle>Thứ tự thi đấu — từ trận đầu đến trận cuối</SectionTitle>
+        <p className="mb-2 text-sm text-slate-600">
+          Toàn bộ 32 trận xếp lần lượt theo giờ bắt đầu dự kiến: các trận đấu trước nằm ở trên, càng xuống dưới càng về cuối ngày, trận cuối cùng là Trận 4 của chung kết. Hai trận cùng giờ chạy song song ở 2 sân.
+        </p>
+        <div className="space-y-1">
+          {sched.items.map(({ p, m }) => (
+            <div key={m.id}>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-sm">
+                <span className="w-44 font-semibold">
+                  <span className="font-black text-[#2e1065]">{fmtTimeVN(m.projected_start)}</span> · Sân {m.court} · {p.id} · Trận {m.match_no}
+                </span>
+                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">{matchContentLabel(m.match_no)}</span>
                 <span className="flex-1">{m.pair_a ?? '—'} vs {m.pair_b ?? '—'}</span>
                 <ScoreLine m={m} />
                 {m.match_no === 4 && m.score_a != null && m.score_b != null && (
                   <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">Tổng {m.score_a}–{m.score_b}</span>
                 )}
                 <span className="text-slate-500">
-                  {fmtTimeVN(m.projected_start)} – {fmtTimeVN(m.projected_end)}
+                  – {fmtTimeVN(m.projected_end)}
                   {m.status === 'scheduled' && <span className="ml-1 text-xs">(dự kiến)</span>}
                   {m.status === 'live' && m.started_at && (
                     <span className="ml-1 text-xs font-bold text-amber-700">(bắt đầu thực tế {fmtTimeVN(m.started_at)})</span>
@@ -777,10 +814,11 @@ export function ScheduleTab({ state }: TabProps) {
                 </span>
                 <StatusBadge status={m.status} />
               </div>
-            ))}
-          </div>
-        </Card>
-      ))}
+              {m.match_no === 4 && <TieWinnerBanner p={p} />}
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

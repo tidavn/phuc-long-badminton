@@ -117,6 +117,55 @@ export const MATCH_DEFS: MatchDef[] = [
   { no: 4, pair: ['A', 'B2'], label: 'Trận 4 · A + B2 (Đua 80)', decider: true },
 ];
 
+// Nhan NOI DUNG tran dau (loai doi + vi tri), suy tu cap doi cua tran —
+// hien canh moi tran trong lich thi dau thay vi chi "Tran 1/2/3/4":
+// 1 (B1+B2) = "Đôi Nam B1 + B2"; 2 (A+Nữ) = "Đôi Nam Nữ A + Nữ";
+// 3 (B1+Nữ) = "Đôi Nam Nữ B1 + Nữ"; 4 (A+B2) = "Đôi Nam A + B2".
+export function matchContentLabel(matchNo: number): string {
+  const def = MATCH_DEFS.find((d) => d.no === matchNo);
+  if (!def) return '';
+  const [p1, p2] = def.pair;
+  if (p1 === 'Nu' || p2 === 'Nu') {
+    const other = p1 === 'Nu' ? p2 : p1;
+    return `Đôi Nam Nữ ${POSITION_LABEL[other]} + Nữ`;
+  }
+  return `Đôi Nam ${POSITION_LABEL[p1]} + ${POSITION_LABEL[p2]}`;
+}
+
+// Danh sach lich thi dau PHANG theo dung thu tu thi dau: toan bo 32 tran
+// xep theo gio bat dau du kien tang dan (cung gio thi San 1 truoc San 2,
+// roi den so tran). Lich chi SAN SANG sau khi boc tham xong 15/15 VA da
+// chia nhanh (3 doi Nhanh 1, 2 doi Nhanh 2) — truoc do tab Lich thi dau
+// chi bao trang thai, khong hien lich voi doi chua xac dinh.
+export interface FlatScheduleItem {
+  p: PairingState;
+  m: MatchState;
+}
+export function buildFlatSchedule(state: FullState): {
+  ready: boolean;
+  drawnCount: number;
+  items: FlatScheduleItem[];
+} {
+  const c = state.draw_status.counts;
+  const drawnCount = (c.A ?? 0) + (c.B1 ?? 0) + (c.B2 ?? 0);
+  const n1 = state.teams.filter((t) => t.branch === 'N1').length;
+  const n2 = state.teams.filter((t) => t.branch === 'N2').length;
+  const ready = state.draw_status.done && n1 === 3 && n2 === 2;
+  if (!ready) return { ready, drawnCount, items: [] };
+  const items: FlatScheduleItem[] = [];
+  for (const p of state.pairings) {
+    for (const m of p.matches) items.push({ p, m });
+  }
+  items.sort((a, b) => {
+    const sa = a.m.projected_start ?? '9999';
+    const sb = b.m.projected_start ?? '9999';
+    if (sa !== sb) return sa < sb ? -1 : 1;
+    if (a.m.court !== b.m.court) return a.m.court - b.m.court;
+    return a.m.match_no - b.m.match_no;
+  });
+  return { ready, drawnCount, items };
+}
+
 // --- Luat tinh diem ---
 // Moi tran (ke ca tran 4) danh nhu vong loai: cham 21 diem RIENG cua tran
 // do la thang tran, khong can cach 2. Tran 4 khong ket thuc o 80 tong.
