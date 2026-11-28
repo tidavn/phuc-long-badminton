@@ -220,10 +220,13 @@ function computeStandings(
     if (!ra || !rb) continue;
     ra.played += 1;
     rb.played += 1;
-    if (p.winner_team_id === a) { ra.won += 1; rb.lost += 1; }
-    else if (p.winner_team_id === b) { rb.won += 1; ra.lost += 1; }
-    // Hieu so = hieu tong diem (diem rieng cua ca 4 tran, khong cong goc
-    // 2 lan: tran 4 chi tinh diem rieng, diem goc da nam trong 3 tran dau).
+    // Hieu so: doi thang cap (cham 80 tong truoc) duoc +1, doi thua -1.
+    // KHONG phai hieu diem tho: tran 4 danh den het nen tong diem cuoi
+    // cua doi thang co the thap hon (vd. thang cap 80-81 nhung doi thang
+    // van +1, doi thua -1). Diem ghi duoc / thuong van cong diem rieng
+    // de lam tieu chi phu sau hieu so.
+    if (p.winner_team_id === a) { ra.won += 1; rb.lost += 1; ra.diff += 1; rb.diff -= 1; }
+    else if (p.winner_team_id === b) { rb.won += 1; ra.lost += 1; rb.diff += 1; ra.diff -= 1; }
     for (const m of ms) {
       if (m.score_a == null || m.score_b == null) continue;
       ra.points_for += m.score_a;
@@ -232,7 +235,6 @@ function computeStandings(
       rb.points_against += m.score_a;
     }
   }
-  for (const r of rows) r.diff = r.points_for - r.points_against;
   rows.sort((x, y) => y.won - x.won || y.diff - x.diff || y.points_for - x.points_for || x.team_id - y.team_id);
   return { rows, complete };
 }
