@@ -120,11 +120,11 @@ export const MATCH_DEFS: MatchDef[] = [
 // --- Luat tinh diem ---
 // Moi tran (ke ca tran 4) danh nhu vong loai: cham 21 diem RIENG cua tran
 // do la thang tran, khong can cach 2. Tran 4 khong ket thuc o 80 tong.
-// Doi thang CAP (chung cuoc) thi tinh theo TONG diem (diem goc + diem
-// rieng tran 4): doi nao cham 80 tong truoc thi thang chung cuoc. Neu
-// tran 4 ket thuc ma chua doi nao cham 80 tong thi doi co tong cao hon
-// thang cap (bang tong thi doi thang tran 4 thang cap).
+// Neu ca 2 ben deu >= 21 (chi xay ra khi nhap tay sai, vi bam +1 dung
+// ngay khi 1 ben cham 21) thi ben co diem cao hon thang; bang nhau thi
+// chua phan thang.
 export function isMatchWon(matchNo: number, scoreA: number, scoreB: number): 'a' | 'b' | null {
+  if (scoreA >= 21 && scoreB >= 21) return scoreA > scoreB ? 'a' : scoreB > scoreA ? 'b' : null;
   if (scoreA >= 21) return 'a';
   if (scoreB >= 21) return 'b';
   return null;
@@ -221,7 +221,7 @@ function matchPlayerKeys(pairingId: string, matchNo: number): Set<string> {
   return keys;
 }
 
-export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutput> {
+export function computeSlotSchedule(inputs: SchedInput[], nowMs: number = Date.now()): Map<string, SchedOutput> {
   const out = new Map<string, SchedOutput>();
   // Chi nhan gio that trong ngay thi dau (05/12/2026): gio bat dau/ket thuc
   // con sot tu luc thu truoc ngay thi dau khong duoc keo lich lech ngay.
@@ -315,7 +315,13 @@ export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutp
       let slotEnd = slotStart;
       chosen.picked.forEach((m, idx) => {
         const start = m.startedAtMs ?? slotStart;
-        const end = m.endedAtMs ?? start + m.durationMs;
+        let end = m.endedAtMs ?? start + m.durationMs;
+        // Tran dang danh ma da qua 15' tham chieu: gio ket thuc du kien
+        // khong duoc nam trong qua khu — day toi "bay gio" de cac tran
+        // sau doi theo gio that, khong hien gio du kien da qua.
+        if (m.startedAtMs != null && m.endedAtMs == null) {
+          end = Math.max(end, nowMs);
+        }
         out.set(m.id, { start: new Date(start).toISOString(), end: new Date(end).toISOString(), court: idx + 1 });
         placedSlot.set(m.id, slotIndex);
         for (const k of matchPlayerKeys(m.pairingId, m.matchNo)) lastEnd.set(k, end);
@@ -328,6 +334,26 @@ export function computeSlotSchedule(inputs: SchedInput[]): Map<string, SchedOutp
       cursor = Math.max(cursor, slotEnd); // Khong de lich chay nguoc neu tran danh lech luot.
       slotIndex += 1;
       firstInStage = false;
+    }
+    // Truyen gio ket thuc sang slot "doi thang" (PO-01W, BK-01W, ...): doi
+    // thang 1 cap se mang khoa slot thang o vong sau, nhung luc danh cap
+    // truoc no mang khoa slot doi (N1#3, N2#2, ...) — hai khoa khac nhau
+    // nen buoc kiem tra nghi khong nhan ra la cung nguoi. Truyen gio ket
+    // thuc muon nhat cua cap truoc sang khoa thang de vong sau nghi du
+    // (vi du doi thang PO-01 duoc nghi 25' truoc BK-01 ke ca khi BK-02
+    // danh nhanh). Truoc day chi dua vao thu tu slot nen BK-02 danh nhanh
+    // thi doi thang PO chi nghi 20'.
+    for (const tieId of stage.ties) {
+      const ends: number[] = [];
+      for (const m of norm.filter((x) => x.pairingId === tieId)) {
+        const o = out.get(m.id);
+        if (o) ends.push(new Date(o.end).getTime());
+      }
+      if (ends.length === 0) continue;
+      const latest = Math.max(...ends);
+      for (const pos of ['A', 'B1', 'B2', 'Nu']) {
+        lastEnd.set(`${tieId}W:${pos}`, latest);
+      }
     }
   }
   return out;

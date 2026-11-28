@@ -225,7 +225,8 @@ function computeProjected(pairings: DbPairing[], matchesByPairing: Map<string, D
       });
     }
   }
-  return computeSlotSchedule(inputs);
+  // Truyen "bay gio" de tran dang danh qua 15' day lich theo gio that.
+  return computeSlotSchedule(inputs, Date.now());
 }
 
 export async function assembleState(): Promise<FullState> {
@@ -310,6 +311,11 @@ export async function assembleState(): Promise<FullState> {
 
   const counts = { A: 0, B1: 0, B2: 0 } as Record<Position, number>;
   for (const e of drawEvents) counts[e.round as Position] = (counts[e.round as Position] ?? 0) + 1;
+  // Xong chi khi moi vong co DU 5 luot phan biet 1-5 (dem so event thi
+  // trung luot van du 5 — truoc day done=true nham khi thieu luot 5).
+  const turnsByRound: Record<Position, Set<number>> = { A: new Set(), B1: new Set(), B2: new Set(), Nu: new Set() };
+  for (const e of drawEvents) turnsByRound[e.round as Position]?.add(e.turn);
+  const roundDone = (r: Position) => [1, 2, 3, 4, 5].every((t) => turnsByRound[r].has(t));
   let blocked: string | null = null;
   const short: string[] = [];
   for (const pos of DRAW_ROUNDS) {
@@ -317,9 +323,9 @@ export async function assembleState(): Promise<FullState> {
     if (n < 5) short.push(`${pos === 'Nu' ? 'Nữ' : pos} mới có ${n}/5 chính thức`);
   }
   if (short.length > 0) blocked = `Chưa đủ VĐV chính thức để bốc thăm: ${short.join('; ')}.`;
-  const done = DRAW_ROUNDS.every((r) => counts[r] >= 5);
+  const done = DRAW_ROUNDS.every((r) => roundDone(r));
   let currentRound: Position | null = null;
-  if (!done) currentRound = DRAW_ROUNDS.find((r) => counts[r] < 5) ?? null;
+  if (!done) currentRound = DRAW_ROUNDS.find((r) => !roundDone(r)) ?? null;
 
   const drawEventsOut = drawEvents.map((e) => {
     const pl = players.find((p) => p.id === e.player_id);
@@ -343,7 +349,7 @@ export async function assembleState(): Promise<FullState> {
     pairings: pairingStates,
     draw_events: drawEventsOut,
     standings: [...stN1.rows, ...stN2.rows],
-    draw_status: { round: currentRound, turn: currentRound ? counts[currentRound] + 1 : 0, done, blocked_reason: blocked, counts },
+    draw_status: { round: currentRound, turn: currentRound ? ([1, 2, 3, 4, 5].find((t) => !turnsByRound[currentRound].has(t)) ?? 0) : 0, done, blocked_reason: blocked, counts },
     db_mode: getDbMode(),
   };
 }
@@ -379,13 +385,20 @@ async function reevaluatePairing(pairingId: string): Promise<void> {
   const { rows } = await query<DbPairing>(`SELECT * FROM pairings WHERE id = $1`, [pairingId]);
   const pairing = rows[0];
   if (!pairing || pairing.winner_manual) return;
+  const currentWinner = pairing.winner_team_id;
   const { teamA, teamB } = await resolvePairingTeams(pairingId);
-  if (d.a == null || d.b == null) return;
+  // Tran 4 chua co diem (vua dat lai / xoa diem) thi xoa luon doi thang cap
+  // cu — neu khong doi thang cu ro sang slot knockout dang ...W.
+  if (d.a == null || d.b == null) {
+    if (currentWinner != null) {
+      await query(`UPDATE pairings SET winner_team_id=NULL WHERE id=$1`, [pairingId]);
+    }
+    return;
+  }
   const totalA = d.a;
   const totalB = d.b;
   const matchWin = isMatchWon(4, m4.score_a ?? 0, m4.score_b ?? 0);
   const m4Finished = m4.status === 'finished';
-  const currentWinner = pairing.winner_team_id;
   let winner: number | null = null;
   // Giu doi da cham 80 truoc (tong cua doi do van >= 80).
   if (currentWinner != null) {
@@ -437,16 +450,25 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       );
       if (rows.length === 0) throw err(`Không còn VĐV ${round} chưa xếp đội để bốc.`);
       const picked = rows[Math.floor(Math.random() * rows.length)];
+      // Ghi nhat ky TRUOC, gan doi SAU: unique index (round, turn) chan 2
+      // may boc cung luc ngay o buoc INSERT — neu trung luot thi chua co
+      // VDV nao bi gan doi nen khong can rollback (pg-mem khong hoan tac
+      // dung ROLLBACK, va tren Postgres that cach nay cung an toan hon).
+      // Neu gan doi that bai thi xoa nhat ky vua ghi (bu lai).
       try {
-        await query(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [teamId, nowISO(), picked.id]);
         await query(
           `INSERT INTO draw_events (round, turn, team_id, player_id, created_at) VALUES ($1,$2,$3,$4,$5)`,
           [round, turn, teamId, picked.id, nowISO()],
         );
       } catch (e) {
-        // Unique index (neu co) chan trung luot: bao loi de hieu thay vi loi DB.
         const msg = e instanceof Error ? e.message : '';
         if (/duplicate|unique/i.test(msg)) throw err('Lượt này đã bốc rồi. Tải lại trang để bốc lượt tiếp theo.');
+        throw e;
+      }
+      try {
+        await query(`UPDATE players SET team_id=$1, updated_at=$2 WHERE id=$3`, [teamId, nowISO(), picked.id]);
+      } catch (e) {
+        await query(`DELETE FROM draw_events WHERE round=$1 AND turn=$2 AND player_id=$3`, [round, turn, picked.id]);
         throw e;
       }
       return assembleState();
@@ -537,6 +559,11 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'redrawDraw': {
       const eventId = Number(body.eventId);
       if (!eventId) throw err('Thiếu lượt bốc cần bốc lại.');
+      // Khong boc lai khi giai da bat dau (doi doi hinh giua chung).
+      const { rows: started } = await query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c FROM matches WHERE status <> 'scheduled'`,
+      );
+      if (Number(started[0]?.c ?? 0) > 0) throw err('Giải đã bắt đầu, không bốc lại được nữa.');
       const { rows } = await query<DbDrawEvent>(`SELECT * FROM draw_events WHERE id=$1`, [eventId]);
       const ev = rows[0];
       if (!ev) throw err('Không tìm thấy lượt bốc.');
@@ -546,11 +573,21 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       );
       const other = later[0];
       if (!other) throw err('Đây là lượt bốc cuối cùng của vòng, không thể bốc lại.');
-      // Hoan doi 2 VDV giua 2 luot (ca doi va nhat ky).
-      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [other.team_id, ev.player_id]);
-      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [ev.team_id, other.player_id]);
-      await query(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [other.player_id, ev.id]);
-      await query(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [ev.player_id, other.id]);
+      // Hoan doi 2 VDV giua 2 luot (ca doi va nhat ky) — giao dich de
+      // khong de doi hinh nua voi neu 1 lenh loi giua chung.
+      await withClient(async (q) => {
+        await q('BEGIN');
+        try {
+          await q(`UPDATE players SET team_id=$1 WHERE id=$2`, [other.team_id, ev.player_id]);
+          await q(`UPDATE players SET team_id=$1 WHERE id=$2`, [ev.team_id, other.player_id]);
+          await q(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [other.player_id, ev.id]);
+          await q(`UPDATE draw_events SET player_id=$1 WHERE id=$2`, [ev.player_id, other.id]);
+          await q('COMMIT');
+        } catch (e) {
+          await q('ROLLBACK');
+          throw e;
+        }
+      });
       return assembleState();
     }
 
@@ -558,17 +595,31 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const aId = Number(body.playerAId);
       const bId = Number(body.playerBId);
       if (!aId || !bId || aId === bId) throw err('Chọn 2 vận động viên khác nhau để đổi chỗ.');
+      // Khong doi cho khi giai da bat dau (doi doi hinh giua chung).
+      const { rows: started } = await query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c FROM matches WHERE status <> 'scheduled'`,
+      );
+      if (Number(started[0]?.c ?? 0) > 0) throw err('Giải đã bắt đầu, không đổi chỗ được nữa.');
       const a = await getPlayer(aId);
       const b = await getPlayer(bId);
       if (a.position !== b.position) throw err('Chỉ đổi chỗ 2 vận động viên cùng vị trí.');
       if (!a.team_id || !b.team_id) throw err('Cả 2 vận động viên đều phải đang ở trong đội.');
       if (a.team_id === b.team_id) throw err('2 vận động viên đang cùng 1 đội.');
-      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [b.team_id, a.id]);
-      await query(`UPDATE players SET team_id=$1 WHERE id=$2`, [a.team_id, b.id]);
-      // Nhat ky boc tham di theo VDV (doi qua gia tri tam -1).
-      await query(`UPDATE draw_events SET player_id=-1 WHERE player_id=$1`, [a.id]);
-      await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=$2`, [a.id, b.id]);
-      await query(`UPDATE draw_events SET player_id=$1 WHERE player_id=-1`, [b.id]);
+      await withClient(async (q) => {
+        await q('BEGIN');
+        try {
+          await q(`UPDATE players SET team_id=$1 WHERE id=$2`, [b.team_id, a.id]);
+          await q(`UPDATE players SET team_id=$1 WHERE id=$2`, [a.team_id, b.id]);
+          // Nhat ky boc tham di theo VDV (doi qua gia tri tam -1).
+          await q(`UPDATE draw_events SET player_id=-1 WHERE player_id=$1`, [a.id]);
+          await q(`UPDATE draw_events SET player_id=$1 WHERE player_id=$2`, [a.id, b.id]);
+          await q(`UPDATE draw_events SET player_id=$1 WHERE player_id=-1`, [b.id]);
+          await q('COMMIT');
+        } catch (e) {
+          await q('ROLLBACK');
+          throw e;
+        }
+      });
       return assembleState();
     }
 
@@ -577,20 +628,34 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const branch = body.branch === null ? null : String(body.branch);
       if (!teamId || teamId < 1 || teamId > 5) throw err('Đội không hợp lệ.');
       if (branch !== null && branch !== 'N1' && branch !== 'N2') throw err('Nhánh không hợp lệ.');
+      const cur = await query<{ branch: string | null }>(`SELECT branch FROM teams WHERE id=$1`, [teamId]);
+      const curBranch = cur.rows[0]?.branch ?? null;
+      // Nhanh da co tran bat dau (live hoac finished) thi khoa: khong cho
+      // doi vao, doi ra, hay bo doi khoi nhanh (doi cap dau va xep hang
+      // se vo). Kiem tra CA nhanh cu (doi dang o) VA nhanh moi (doi den).
+      const branchHasStarted = async (b: string): Promise<boolean> => {
+        const { rows: done } = await query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM matches m JOIN pairings p ON p.id=m.pairing_id WHERE p.branch=$1 AND m.status <> 'scheduled'`,
+          [b],
+        );
+        return Number(done[0]?.c ?? 0) > 0;
+      };
+      if (curBranch && curBranch !== branch && (await branchHasStarted(curBranch))) {
+        throw err('Nhánh hiện tại của đội đã có trận đấu bắt đầu, không đổi nhánh được nữa.');
+      }
       if (branch) {
         const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM teams WHERE branch=$1`, [branch]);
-        const cur = await query<{ branch: string | null }>(`SELECT branch FROM teams WHERE id=$1`, [teamId]);
-        const already = cur.rows[0]?.branch === branch;
+        const already = curBranch === branch;
         const cap = branch === 'N1' ? 3 : 2;
         if (!already && Number(rows[0]?.c ?? 0) >= cap) throw err(`Nhánh ${branch === 'N1' ? '1' : '2'} chỉ có tối đa ${cap} đội.`);
-        // Khong doi nhanh khi nhanh do da co tran dau xong.
-        const { rows: done } = await query<{ c: string }>(
-          `SELECT COUNT(*)::text AS c FROM matches m JOIN pairings p ON p.id=m.pairing_id WHERE p.branch=$1 AND m.status='finished'`,
-          [branch],
-        );
-        if (Number(done[0]?.c ?? 0) > 0) throw err('Nhánh này đã có trận đấu xong, không đổi được nữa.');
+        if (!already && (await branchHasStarted(branch))) throw err('Nhánh này đã có trận đấu bắt đầu, không đổi được nữa.');
+      } else if (curBranch && (await branchHasStarted(curBranch))) {
+        throw err('Nhánh này đã có trận đấu bắt đầu, không bỏ đội ra được nữa.');
       }
       await query(`UPDATE teams SET branch=$1 WHERE id=$2`, [branch, teamId]);
+      // Lam moi doi cua cac cap dau theo nhanh moi (xep hang doc doi luu
+      // san trong bang pairings; khong lam moi thi xep hang sai doi).
+      for (const def of PAIRING_DEFS) await resolvePairingTeams(def.id);
       return assembleState();
     }
 
@@ -618,13 +683,22 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'resetDraw': {
       // Dat lai toan bo boc tham: xoa nhat ky + diem, tra nam ve chua xep doi,
       // xoa nhanh, xoa doi thang cap, tra 32 tran ve chua dau.
+      // Giao dich: tat ca cung thanh cong hoac cung that bai, khong de
+      // du lieu nua voi (vi du da xoa diem nhung chua xoa boc tham).
       await withClient(async (q) => {
-        await q(`DELETE FROM score_events`);
-        await q(`DELETE FROM draw_events`);
-        await q(`UPDATE players SET team_id=NULL, updated_at=$1 WHERE position <> 'Nu'`, [nowISO()]);
-        await q(`UPDATE teams SET branch=NULL`);
-        await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE, team_a_id=NULL, team_b_id=NULL`);
-        await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL`);
+        await q('BEGIN');
+        try {
+          await q(`DELETE FROM score_events`);
+          await q(`DELETE FROM draw_events`);
+          await q(`UPDATE players SET team_id=NULL, updated_at=$1 WHERE position <> 'Nu'`, [nowISO()]);
+          await q(`UPDATE teams SET branch=NULL`);
+          await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE, team_a_id=NULL, team_b_id=NULL`);
+          await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL`);
+          await q('COMMIT');
+        } catch (e) {
+          await q('ROLLBACK');
+          throw e;
+        }
       });
       return assembleState();
     }
@@ -636,26 +710,36 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       if (!matchId || (side !== 'a' && side !== 'b') || (delta !== 1 && delta !== -1)) throw err('Thao tác tính điểm không hợp lệ.');
       const m = await getMatch(matchId);
       if (m.status === 'finished' && delta === 1) throw err('Trận đã kết thúc, không cộng thêm được. Muốn sửa hãy mở lại trận.');
-      let own = m.score_a;
-      let ownB = m.score_b;
-      if (m.status === 'scheduled') {
-        // Bam diem la bat dau tran.
-        own = 0;
-        ownB = 0;
+      // Tran 4 chi duoc ghi diem khi M1-M3 da xong (diem goc moi du).
+      if (m.match_no === 4) {
+        const ms0 = await getPairingMatches(m.pairing_id);
+        const pre = ms0.filter((x) => x.match_no !== 4);
+        if (pre.some((x) => x.status !== 'finished')) throw err('Trận 4 chỉ ghi điểm khi 3 trận đầu đã kết thúc (điểm gốc chưa đủ).');
       }
-      if (side === 'a') own = Math.max(0, (own ?? 0) + delta);
-      else ownB = Math.max(0, (ownB ?? 0) + delta);
+      // Cong diem NGUYEN TU trong DB (score = score + delta): 2 may bam
+      // cung luc khong lam mat diem (truoc day doc-roi-ghi nen request sau
+      // ghi de request truoc). Trang thai ket thuc tinh sau tu diem moi.
+      const { rows: upd } = await query<DbMatch>(
+        `UPDATE matches SET
+          score_a = CASE WHEN $2='a' THEN GREATEST(0, COALESCE(score_a, 0) + $3) ELSE COALESCE(score_a, 0) END,
+          score_b = CASE WHEN $2='b' THEN GREATEST(0, COALESCE(score_b, 0) + $3) ELSE COALESCE(score_b, 0) END,
+          started_at = COALESCE(started_at, $4),
+          status = CASE WHEN status='scheduled' THEN 'live' ELSE status END
+        WHERE id=$1 RETURNING *`,
+        [matchId, side, delta, nowISO()],
+      );
+      const nm = upd[0];
+      if (!nm) throw err('Không tìm thấy trận đấu.');
+      const ownA = nm.score_a ?? 0;
+      const ownB = nm.score_b ?? 0;
       // Tran thang khi cham 21 diem RIENG cua tran (ke ca tran 4).
-      const win = isMatchWon(m.match_no, own!, ownB!);
-      const started = m.started_at ?? nowISO();
+      const win = isMatchWon(nm.match_no, ownA, ownB);
       if (m.status === 'finished' && delta === -1) {
         // -1 mo lai tran da ket thuc.
-        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$4`, [own, ownB, started, matchId]);
+        await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       } else if (win) {
-        const { ended, dur } = finishMatchFields({ ...m, started_at: started });
-        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='finished', started_at=$3, ended_at=$4, duration_seconds=$5, finished_by='win' WHERE id=$6`, [own, ownB, started, ended, dur, matchId]);
-      } else {
-        await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, finished_by=NULL WHERE id=$4`, [own, ownB, started, matchId]);
+        const { ended, dur } = finishMatchFields({ ...nm, started_at: nm.started_at });
+        await query(`UPDATE matches SET status='finished', ended_at=$1, duration_seconds=$2, finished_by='win' WHERE id=$3`, [ended, dur, matchId]);
       }
       await query(`INSERT INTO score_events (match_id, delta_a, delta_b, created_at) VALUES ($1,$2,$3,$4)`, [
         matchId, side === 'a' ? delta : 0, side === 'b' ? delta : 0, nowISO(),
@@ -702,14 +786,19 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       if (!Number.isInteger(totalA) || !Number.isInteger(totalB) || totalA < 0 || totalB < 0) throw err('Điểm phải là số nguyên không âm.');
       const ms = await getPairingMatches(m.pairing_id);
       const carried = carriedFor(ms);
+      // Tran 4 chi nhap diem khi M1-M3 da xong (diem goc moi du).
+      if (m.match_no === 4) {
+        const pre = ms.filter((x) => x.match_no !== 4);
+        if (pre.some((x) => x.status !== 'finished')) throw err('Trận 4 chỉ nhập điểm khi 3 trận đầu đã kết thúc (điểm gốc chưa đủ).');
+      }
       let ownA = totalA;
       let ownB = totalB;
       if (m.match_no === 4) {
         // Tran 4 nhap duoc ca 2 cach: tong diem (lon, da gom diem goc) hoac
-        // diem rieng tran 4 (nho). Tong diem khong bao gio nho hon diem goc
-        // nen neu ca 2 so deu >= diem goc thi hieu la tong; nguoc lai hieu
-        // la diem rieng tran 4.
-        if (totalA >= carried.a && totalB >= carried.b) {
+        // diem rieng tran 4 (nho). Chi hieu la tong khi CA 2 so deu > 21
+        // (diem rieng hop le khong vuot 21) va deu >= diem goc; nguoc lai
+        // hieu la diem rieng. (Quy tac cu "ca 2 >= goc" bi nham khi goc nho.)
+        if (totalA > 21 && totalB > 21 && totalA >= carried.a && totalB >= carried.b) {
           ownA = totalA - carried.a;
           ownB = totalB - carried.b;
         }
@@ -723,6 +812,9 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       } else {
         await query(`UPDATE matches SET score_a=$1, score_b=$2, status='live', started_at=$3, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$4`, [ownA, ownB, started, matchId]);
       }
+      // Nhap tay thay the toan bo diem cu: xoa lich su bam de "Hoan tac"
+      // khong tru diem bam cu vao diem vua nhap tay (truoc day ra diem sai).
+      await query(`DELETE FROM score_events WHERE match_id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
       return assembleState();
     }
@@ -747,6 +839,9 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const totalA = m.score_a ?? 0;
       const totalB = m.score_b ?? 0;
       if (totalA === totalB) throw err('Không thể kết thúc khi đang hòa. Hãy nhập điểm trước.');
+      // Tran chi ket thuc khi co ben cham 21 diem rieng (ke ca tran 4).
+      // Truoc day ket thuc duoc o 10-8, sai luat.
+      if (!isMatchWon(m.match_no, totalA, totalB)) throw err('Chưa có bên nào chạm 21. Hãy nhập đủ điểm trước khi kết thúc trận.');
       const { ended, dur } = finishMatchFields(m);
       await query(`UPDATE matches SET status='finished', ended_at=$1, duration_seconds=$2, finished_by='manual' WHERE id=$3`, [ended, dur, matchId]);
       await reevaluatePairing(m.pairing_id);
@@ -754,12 +849,13 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     }
 
     case 'reopenMatch': {
-      // Mo lai tran da ket thuc nham, giu nguyen diem. Danh dau 'reopened'
-      // de reevaluate khong tu ket thuc lai ngay; trong tai sua diem roi chot.
+      // Mo lai tran da ket thuc nham, giu nguyen diem. Tran ve trang thai
+      // live; trong tai sua diem roi chot lai (bam +1 khi diem da thang se
+      // ket thuc lai tran).
       const matchId = String(body.matchId ?? '');
       const m = await getMatch(matchId);
       if (m.status !== 'finished') throw err('Trận chưa kết thúc.');
-      await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by='reopened' WHERE id=$1`, [matchId]);
+      await query(`UPDATE matches SET status='live', ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [matchId]);
       await reevaluatePairing(m.pairing_id);
       return assembleState();
     }
@@ -791,11 +887,18 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const ms = await getPairingMatches(pairingId);
       if (ms.length === 0) throw err('Không tìm thấy cặp đấu.');
       await withClient(async (q) => {
-        for (const mm of ms) {
-          await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [mm.id]);
-          await q(`DELETE FROM score_events WHERE match_id=$1`, [mm.id]);
+        await q('BEGIN');
+        try {
+          for (const mm of ms) {
+            await q(`UPDATE matches SET score_a=NULL, score_b=NULL, status='scheduled', started_at=NULL, ended_at=NULL, duration_seconds=NULL, finished_by=NULL WHERE id=$1`, [mm.id]);
+            await q(`DELETE FROM score_events WHERE match_id=$1`, [mm.id]);
+          }
+          await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE WHERE id=$1`, [pairingId]);
+          await q('COMMIT');
+        } catch (e) {
+          await q('ROLLBACK');
+          throw e;
         }
-        await q(`UPDATE pairings SET winner_team_id=NULL, winner_manual=FALSE WHERE id=$1`, [pairingId]);
       });
       return assembleState();
     }

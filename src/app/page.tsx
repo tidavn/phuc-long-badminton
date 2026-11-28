@@ -73,9 +73,18 @@ function applyTapOptimistic(state: FullState, matchId: string, side: 'a' | 'b', 
     }
     // Doi thang cap chi tinh tu tran 4, theo tong diem (doi cham 80 truoc,
     // hoac tong cao hon khi tran 4 ket thuc ma chua doi nao cham 80).
+    // Giu doi da cham 80 truoc (khoa nhu server) ke ca khi doi kia vuot
+    // len sau — khong tinh lai tu tong hien tai (se doi thang nham).
     if (m.match_no === 4) {
-      const byTotal = tieWinnerByTotal(totalA, totalB);
-      const w = byTotal ?? (m.status === 'finished' ? tieWinnerByHigherTotal(totalA, totalB, win) : null);
+      const curSide = p.winner_team_id === p.team_a_id ? 'a' : p.winner_team_id === p.team_b_id ? 'b' : null;
+      const curTotal = curSide === 'a' ? totalA : curSide === 'b' ? totalB : null;
+      let w: 'a' | 'b' | null;
+      if (curSide && curTotal != null && curTotal >= 80) {
+        w = curSide;
+      } else {
+        const byTotal = tieWinnerByTotal(totalA, totalB);
+        w = byTotal ?? (m.status === 'finished' ? tieWinnerByHigherTotal(totalA, totalB, win) : null);
+      }
       p.winner_team_id = w === 'a' ? p.team_a_id : w === 'b' ? p.team_b_id : null;
     }
     break;
@@ -93,6 +102,9 @@ export default function Home() {
   const [confirmBox, setConfirmBox] = useState<{ title: string; text: string; onYes: () => void } | null>(null);
   const [fireKey, setFireKey] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // So request dang bay (bam diem / thao tac): bo qua luot tai lai tu dong
+  // 10 giay de khong de state cu (truoc khi bam) de len diem vua bam.
+  const inflight = useRef(0);
 
   const notify = useCallback((msg: string, isError = false) => {
     setToast({ msg, err: isError });
@@ -123,7 +135,7 @@ export default function Home() {
   // Dong bo nhe giua cac dien thoai: tai lai state moi 10 giay khi tab dang mo.
   useEffect(() => {
     const t = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
+      if (document.visibilityState === 'visible' && inflight.current === 0) load();
     }, 10000);
     return () => clearInterval(t);
   }, [load]);
@@ -133,6 +145,7 @@ export default function Home() {
       if (action === 'tapScore' && state && typeof params.matchId === 'string') {
         const optimistic = applyTapOptimistic(state, params.matchId, params.side as 'a' | 'b', params.delta as 1 | -1);
         setState(optimistic);
+        inflight.current += 1;
         try {
           const res = await fetch('/api/action', {
             method: 'POST',
@@ -147,9 +160,12 @@ export default function Home() {
           notify(e instanceof Error ? e.message : 'Không lưu được điểm.', true);
           load();
           return null;
+        } finally {
+          inflight.current -= 1;
         }
       }
       setBusy(true);
+      inflight.current += 1;
       try {
         const res = await fetch('/api/action', {
           method: 'POST',
@@ -165,6 +181,7 @@ export default function Home() {
         return null;
       } finally {
         setBusy(false);
+        inflight.current -= 1;
       }
     },
     [state, load, notify],

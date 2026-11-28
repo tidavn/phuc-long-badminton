@@ -725,7 +725,6 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
 }
 
 export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
-  const [winnerSel, setWinnerSel] = useState<Record<string, string>>({});
   return (
     <div className="space-y-4">
       <Card>
@@ -749,10 +748,9 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-violet-100 pt-3 text-sm">
             <span className="font-semibold">Đội thắng cặp:</span>
             <select
-              value={winnerSel[p.id] ?? (p.winner_team_id ? String(p.winner_team_id) : '')}
+              value={p.winner_team_id ? String(p.winner_team_id) : ''}
               onChange={async (e) => {
                 const v = e.target.value;
-                setWinnerSel((s) => ({ ...s, [p.id]: v }));
                 const s = await act('setPairingWinner', { pairingId: p.id, teamId: v === '' ? null : Number(v) });
                 if (s) notify(v === '' ? 'Đã xóa đội thắng cặp (chạy lại theo trận 4).' : `Đội thắng cặp: Đội ${v}.`);
               }}
@@ -837,7 +835,13 @@ function PairingCard({ p, highlight = false }: { p: PairingState; highlight?: bo
   const played = p.matches.filter((m) => m.status !== 'scheduled').length;
   const status = p.matches.some((m) => m.status === 'live') ? 'Đang đấu' : p.winner_team_id ? 'Đã xong' : played > 0 ? 'Đang đấu' : 'Chưa đấu';
   const scoreText = p.matches
-    .map((m) => (m.score_a == null || m.score_b == null ? '–' : `${m.score_a}-${m.score_b}`))
+    .map((m) => {
+      if (m.score_a == null || m.score_b == null) return '–';
+      // Tran 4 hien diem RIENG (nhu cac tran khac), khong hien tong diem
+      // (tong da co o bang nhap diem / lich thi dau).
+      if (m.match_no === 4) return `${m.own_a ?? 0}-${m.own_b ?? 0}`;
+      return `${m.score_a}-${m.score_b}`;
+    })
     .join(' · ');
   return (
     <div className={`w-[210px] shrink-0 rounded-2xl border-2 bg-white p-3 shadow-sm ${highlight ? 'border-amber-400 bg-amber-50' : 'border-violet-200'}`}>

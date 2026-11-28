@@ -33,9 +33,9 @@ chính thức.**
 
 ## Database (bản public trên Vercel)
 
-Production **bắt buộc** dùng Postgres thật (Vercel Postgres, free tier).
-Tạo trong Vercel Dashboard → Storage → Create → Postgres, gắn vào project
-này; Vercel tự thêm biến `POSTGRES_URL`. Không có `POSTGRES_URL` mà chạy
+Production **bắt buộc** dùng Postgres thật. Dự án đang chạy dùng **Neon**
+(free tier, database `phuc-long-badminton-db`, nối qua `DATABASE_URL`); cũng
+chấp nhận Vercel Postgres qua `POSTGRES_URL`. Không có URL mà chạy
 production thì API trả lỗi "Chưa cấu hình database" (không tự dùng bộ nhớ).
 
 Lần đầu mở web, app tự tạo bảng và seed dữ liệu giải (chưa bốc thăm lượt

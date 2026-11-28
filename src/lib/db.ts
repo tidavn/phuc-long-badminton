@@ -1,7 +1,7 @@
 // Lop truy cap database.
-// Production (Vercel): dung Postgres that qua POSTGRES_URL (Vercel Postgres)
-// hoac DATABASE_URL. Khong co URL ma chay production -> bao loi ro rang,
-// khong tu dung bo nho am tham (se mat du lieu tren serverless).
+// Production (Vercel): dung Postgres that qua DATABASE_URL (Neon, dang dung)
+// hoac POSTGRES_URL (Vercel Postgres). Khong co URL ma chay production ->
+// bao loi ro rang, khong tu dung bo nho am tham (se mat du lieu tren serverless).
 // Local/dev khong co URL: dung pg-mem (Postgres ao trong bo nho) de kiem
 // thu day du bang cung ma SQL. Chi dung cho dev.
 import { Pool } from 'pg';
@@ -16,15 +16,28 @@ export function getDbMode(): DbMode {
 let pgPool: Pool | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let memClient: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let memAdapter: any = null;
 
 async function getMemClient() {
   if (memClient) return memClient;
   const { newDb } = await import('pg-mem');
   const db = newDb();
-  const adapter = db.adapters.createPg();
-  memClient = new adapter.Client();
+  memAdapter = db.adapters.createPg();
+  memClient = new memAdapter.Client();
   await memClient.connect();
   return memClient;
+}
+
+// Client rieng cho 1 giao dich (memory mode): moi withClient dung 1 ket
+// noi rieng de BEGIN/COMMIT/ROLLBACK khong lan sang request khac. Truoc
+// day dung chung 1 client singleton nen 2 giao dich song song lam hong
+// nhau (ROLLBACK cua request sau xoa ca thay doi cua request truoc).
+async function getMemTxClient() {
+  await getMemClient(); // dam bao memAdapter da khoi tao
+  const c = new memAdapter.Client();
+  await c.connect();
+  return c;
 }
 
 export function assertDbConfigured() {
@@ -35,7 +48,7 @@ export function assertDbConfigured() {
     getDbMode() === 'memory' &&
     process.env.ALLOW_MEMORY_DB !== '1'
   ) {
-    throw new Error('Chưa cấu hình database. Hãy tạo Vercel Postgres và gắn biến POSTGRES_URL cho project.');
+    throw new Error('Chưa cấu hình database. Hãy gắn Postgres (Neon qua DATABASE_URL hoặc Vercel Postgres qua POSTGRES_URL) cho project.');
   }
 }
 
@@ -82,12 +95,16 @@ export async function withClient<T>(fn: (q: (text: string, params?: unknown[]) =
       client.release();
     }
   }
-  const client = await getMemClient();
+  const client = await getMemTxClient();
   const q = async (text: string, params: unknown[] = []) => {
     const res = await client.query(text, params as never[]);
     return { rows: res.rows as Record<string, unknown>[] };
   };
-  return await fn(q);
+  try {
+    return await fn(q);
+  } finally {
+    await client.end().catch(() => undefined);
+  }
 }
 
 export function nowISO(): string {
@@ -147,6 +164,15 @@ export async function ensureSchema(): Promise<void> {
     player_id INTEGER NOT NULL,
     created_at TEXT NOT NULL
   )`);
+  // Khoa chong trung luot boc tham (round, turn): chan 2 may boc cung luc
+  // tao 2 event cho 1 luot. Tao ngay tu luc seed (truoc day chi co trong
+  // repairDraw nen DB moi chua co khoa nay). Neu DB da co du lieu trung
+  // thi tao khoa that bai — bo qua de app van chay, dung repairDraw de sua.
+  try {
+    await query(`CREATE UNIQUE INDEX IF NOT EXISTS draw_events_round_turn_uidx ON draw_events (round, turn)`);
+  } catch {
+    // Bo qua: du lieu trung se duoc sua bang repairDraw.
+  }
   await query(`CREATE TABLE IF NOT EXISTS score_events (
     id SERIAL PRIMARY KEY,
     match_id TEXT NOT NULL,
@@ -158,38 +184,57 @@ export async function ensureSchema(): Promise<void> {
 }
 
 // Seed du lieu ban dau — chi khi bang players dang trong.
+// Giao dich + ON CONFLICT: 2 cold start cung luc khong seed trung
+// (truoc day dem COUNT roi insert roi rac, co the tao 2 bo du lieu).
 export async function seedIfEmpty(): Promise<boolean> {
   await ensureSchema();
   const { rows } = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM players`);
   if (Number(rows[0]?.c ?? 0) > 0) return false;
 
   const now = nowISO();
-  await query(`INSERT INTO meta (key, value) VALUES ('referee', $1), ('start_iso', $2), ('date_label', $3)`, [
-    TOURNAMENT.referee,
-    TOURNAMENT.startISO,
-    TOURNAMENT.dateLabel,
-  ]);
-  for (let i = 1; i <= 5; i++) {
-    await query(`INSERT INTO teams (id, name, branch) VALUES ($1, $2, NULL)`, [i, `Đội ${i}`]);
-  }
-  for (const p of SEED_PLAYERS) {
-    await query(
-      `INSERT INTO players (name, position, is_official, team_id, created_at, updated_at) VALUES ($1, $2, TRUE, $3, $4, $4)`,
-      [p.name, p.position, p.teamId, now],
-    );
-  }
-  for (const d of PAIRING_DEFS) {
-    await query(
-      `INSERT INTO pairings (id, stage, branch, team_a_id, team_b_id, winner_team_id, created_at) VALUES ($1, $2, $3, NULL, NULL, NULL, $4)`,
-      [d.id, d.stage, d.branch, now],
-    );
-    for (const m of MATCH_DEFS) {
-      const court = m.no === 1 ? 1 : m.no === 2 ? 2 : 1;
-      await query(
-        `INSERT INTO matches (id, pairing_id, match_no, court, score_a, score_b, status, started_at, ended_at, duration_seconds, created_at) VALUES ($1, $2, $3, $4, NULL, NULL, 'scheduled', NULL, NULL, NULL, $5)`,
-        [`${d.id}-M${m.no}`, d.id, m.no, court, now],
-      );
+  await withClient(async (q) => {
+    await q('BEGIN');
+    try {
+      // Khoa seed: chi 1 request thang (meta.key la khoa chinh).
+      const lock = await q(`INSERT INTO meta (key, value) VALUES ('seed_lock', $1) ON CONFLICT (key) DO NOTHING RETURNING key`, [now]);
+      if (lock.rows.length === 0) {
+        await q('ROLLBACK');
+        return;
+      }
+      await q(`INSERT INTO meta (key, value) VALUES ('referee', $1), ('start_iso', $2), ('date_label', $3) ON CONFLICT (key) DO NOTHING`, [
+        TOURNAMENT.referee,
+        TOURNAMENT.startISO,
+        TOURNAMENT.dateLabel,
+      ]);
+      for (let i = 1; i <= 5; i++) {
+        await q(`INSERT INTO teams (id, name, branch) VALUES ($1, $2, NULL) ON CONFLICT (id) DO NOTHING`, [i, `Đội ${i}`]);
+      }
+      for (const p of SEED_PLAYERS) {
+        await q(
+          `INSERT INTO players (name, position, is_official, team_id, created_at, updated_at) VALUES ($1, $2, TRUE, $3, $4, $4)`,
+          [p.name, p.position, p.teamId, now],
+        );
+      }
+      for (const d of PAIRING_DEFS) {
+        await q(
+          `INSERT INTO pairings (id, stage, branch, team_a_id, team_b_id, winner_team_id, created_at) VALUES ($1, $2, $3, NULL, NULL, NULL, $4) ON CONFLICT (id) DO NOTHING`,
+          [d.id, d.stage, d.branch, now],
+        );
+        for (const m of MATCH_DEFS) {
+          const court = m.no === 1 ? 1 : m.no === 2 ? 2 : 1;
+          await q(
+            `INSERT INTO matches (id, pairing_id, match_no, court, score_a, score_b, status, started_at, ended_at, duration_seconds, created_at) VALUES ($1, $2, $3, $4, NULL, NULL, 'scheduled', NULL, NULL, NULL, $5) ON CONFLICT (id) DO NOTHING`,
+            [`${d.id}-M${m.no}`, d.id, m.no, court, now],
+          );
+        }
+      }
+      await q('COMMIT');
+    } catch (e) {
+      await q('ROLLBACK');
+      throw e;
     }
-  }
-  return true;
+  });
+  // Neu request khac thang khoa seed truoc thi players da co -> false.
+  const after = await query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM players`);
+  return Number(after.rows[0]?.c ?? 0) > 0;
 }
