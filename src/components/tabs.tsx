@@ -7,6 +7,7 @@ import {
   TOURNAMENT,
   POSITION_LABEL,
   POSITIONS,
+  computePrizes,
   fmtClock,
   fmtTimeVN,
   type FullState,
@@ -14,6 +15,7 @@ import {
   type PairingState,
   type Player,
   type Position,
+  type PrizeWinner,
 } from '@/lib/tournament';
 import { LOGO_DATA_URI } from '@/lib/logo';
 
@@ -60,19 +62,98 @@ function ScoreLine({ m }: { m: MatchState }) {
   );
 }
 
-// Ket qua cap sau khi 4 tran ket thuc: doi thang cap + doi nao cham 80
-// tong truoc (neu co). Hien ngay khi tran 4 ket thuc.
-function TieResult({ p }: { p: PairingState }) {
+// BANG THANG CAP — hien to, ro o dau the cap trong tab Nhap diem ngay
+// khi tran 4 ket thuc: doi thang (to, vang), doi thua, diem tung tran,
+// tong diem va ly do thang (cham 80 truoc hay tong cao hon). De trong tai
+// va nguoi xem nhin la hieu ngay, khong phai doc dong chu nho.
+function TieWinnerBanner({ p }: { p: PairingState }) {
   const m4 = p.matches.find((m) => m.match_no === 4);
   if (!m4 || m4.status !== 'finished' || m4.score_a == null || m4.score_b == null) return null;
   if (!p.winner_team_id) return null;
+  const winnerName = p.winner_team_id === p.team_a_id ? p.team_a_name : p.team_b_name;
+  const loserName = p.winner_team_id === p.team_a_id ? p.team_b_name : p.team_a_name;
   const totalA = m4.score_a;
   const totalB = m4.score_b;
   const reached80 = totalA >= 80 || totalB >= 80;
+  const scoreLine = p.matches
+    .map((m) => {
+      if (m.score_a == null || m.score_b == null) return '–';
+      return m.match_no === 4 ? `${m.own_a ?? 0}–${m.own_b ?? 0}` : `${m.score_a}–${m.score_b}`;
+    })
+    .join(' · ');
   return (
-    <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-sm font-bold text-amber-800">
-      🏆 Đội {p.winner_team_id} thắng cặp · {reached80 ? `Chạm 80 tổng trước: Đội ${p.winner_team_id} (tổng ${totalA}–${totalB})` : `Không đội nào chạm 80 — thắng nhờ tổng cao hơn (${totalA}–${totalB})`}
-    </p>
+    <div className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 p-4 text-center shadow-sm">
+      <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Đội thắng cặp</p>
+      <p className="mt-1 text-2xl font-black leading-tight text-amber-800">{winnerName ?? `Đội ${p.winner_team_id}`}</p>
+      <p className="text-sm font-bold text-slate-600">thắng {loserName ?? '—'}</p>
+      <p className="mt-2 text-sm font-bold text-[#2e1065]">Điểm các trận: {scoreLine}</p>
+      <p className="text-sm text-slate-700">
+        Tổng điểm {totalA}–{totalB} · {reached80 ? 'Chạm 80 tổng trước' : 'Không đội nào chạm 80 — thắng nhờ tổng cao hơn'}
+      </p>
+    </div>
+  );
+}
+
+// The 1 doi duoc vinh danh (ten + 4 thanh vien) trong muc Vinh danh.
+function HonoredTeam({ w, state }: { w: PrizeWinner; state: FullState }) {
+  const team = state.teams.find((t) => t.id === w.teamId);
+  return (
+    <div>
+      <p className="text-lg font-black leading-tight text-[#2e1065]">{w.teamName}</p>
+      {team && (
+        <div className="mt-1 flex flex-wrap justify-center gap-1">
+          {POSITIONS.map((pos) => {
+            const m = team.members.find((x) => x.position === pos);
+            return (
+              <span key={pos} className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">
+                {POSITION_LABEL[pos]}: {m ? m.name : '—'}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Muc VINH DANH — hien o Tong quan va Gioi thieu. Cac giai xuat hien dan
+// ngay khi duoc xac dinh (Khuyen khich sau play-off, Giai Ba sau ban ket,
+// Nhat/Nhi sau chung ket); khi chung ket xong thi hien du bo cuc + dong
+// "Giai dau da ket thuc". Giai chua xac dinh hien mo "Chua xac dinh".
+export function HonorsSection({ state }: { state: FullState }) {
+  const prizes = computePrizes(state);
+  if (!prizes.anyDecided) return null;
+  const slot = (icon: string, label: string, sub: string, w: PrizeWinner | null, big = false) => (
+    <div className={`rounded-2xl border-2 p-4 text-center ${w ? 'border-amber-300 bg-gradient-to-b from-amber-50 to-white shadow-sm' : 'border-dashed border-slate-300 bg-slate-50'}`}>
+      <p className="text-2xl">{icon}</p>
+      <p className={`mt-1 font-black ${big ? 'text-base' : 'text-sm'} text-amber-800`}>{label}</p>
+      <p className="text-xs text-slate-500">{sub}</p>
+      <div className="mt-2">
+        {w ? <HonoredTeam w={w} state={state} /> : <p className="py-2 text-sm font-bold text-slate-400">Chưa xác định</p>}
+      </div>
+    </div>
+  );
+  return (
+    <Card className="border-amber-300 bg-gradient-to-b from-amber-50/60 to-white">
+      <SectionTitle>{prizes.allDecided ? '🏆 Giải đấu đã kết thúc — Vinh danh các đội đoạt giải' : '🏆 Vinh danh — các giải đã xác định'}</SectionTitle>
+      {prizes.champion && (
+        <div className="mb-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-50 to-amber-100 p-4 text-center">
+          <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Vô địch giải nội bộ lần 2 năm 2026</p>
+          <div className="mt-1">
+            <HonoredTeam w={prizes.champion} state={state} />
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {slot('🥈', 'Giải Nhì Đồng Đội', 'Đội thua chung kết', prizes.runnerUp)}
+        {slot('🎖️', 'Giải Khuyến khích', 'Đội thua play-off · Hạng 5', prizes.fifth)}
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 1', prizes.third[0] ?? null)}
+        {slot('🥉', 'Giải Ba Đồng Đội', 'Đội thua bán kết 2', prizes.third[1] ?? null)}
+      </div>
+      {!prizes.allDecided && <p className="mt-3 text-center text-xs text-slate-500">Các giải còn lại sẽ xuất hiện tại đây ngay khi trận đấu loại trực tiếp tương ứng kết thúc.</p>}
+    </Card>
   );
 }
 
@@ -140,6 +221,8 @@ export function IntroTab({ state }: TabProps) {
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Đã đấu: {finished}/{TOURNAMENT.totalMatches} trận</p><p className="text-slate-600">Dự kiến kết thúc {TOURNAMENT.expectedFinish}</p></div>
         </div>
       </Card>
+
+      <HonorsSection state={state} />
     </div>
   );
 }
@@ -148,6 +231,7 @@ export function IntroTab({ state }: TabProps) {
 export function OverviewTab({ state }: TabProps) {
   return (
     <div className="space-y-4">
+      <HonorsSection state={state} />
       <Card>
         <SectionTitle>Tổng quan giải đấu</SectionTitle>
         <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -571,12 +655,12 @@ export function ScheduleTab({ state }: TabProps) {
         <Card key={p.id}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-extrabold text-[#2e1065]">{p.label} · {p.id}</h3>
-            {p.winner_team_id && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Thắng: Đội {p.winner_team_id}</span>}
+            {p.winner_team_id && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
           </div>
           <p className="mt-1 text-sm font-bold">
             {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
           </p>
-          <TieResult p={p} />
+          <TieWinnerBanner p={p} />
           <div className="mt-2 space-y-1">
             {p.matches.map((m) => (
               <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5 text-sm">
@@ -683,7 +767,6 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
           <span className="ml-2 text-xs font-semibold text-slate-500">(điểm gốc {m.carried_a}–{m.carried_b})</span>
         </div>
       )}
-      {m.match_no === 4 && <TieResult p={p} />}
       <div className="mt-1 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">−1 bên trái</button>
         <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác điểm</button>
@@ -733,13 +816,13 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
         </p>
       </Card>
       {state.pairings.map((p) => (
-        <Card key={p.id}>
+        <Card key={p.id} className={p.winner_team_id ? 'border-amber-300' : ''}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-extrabold text-[#2e1065]">{p.label} · {p.id}</h3>
-            {p.winner_team_id && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Thắng: Đội {p.winner_team_id}</span>}
+            {p.winner_team_id && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>}
           </div>
           <p className="mt-1 text-sm font-bold">{p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}</p>
-          <TieResult p={p} />
+          <TieWinnerBanner p={p} />
           <div className="mt-3 space-y-3">
             {p.matches.map((m) => (
               <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} />

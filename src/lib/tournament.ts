@@ -147,6 +147,51 @@ export function tieWinnerByHigherTotal(totalA: number, totalB: number, matchWinn
   return matchWinner;
 }
 
+// --- Giai thuong / vinh danh ---
+// Doi thua trong 1 cap = doi con lai (khong phai doi thang). Chi tinh khi
+// cap da co doi thang.
+export interface PrizeWinner {
+  teamId: number;
+  teamName: string;
+}
+export interface Prizes {
+  champion: PrizeWinner | null; // Vo dich — thang CK-01
+  runnerUp: PrizeWinner | null; // Nhi — thua CK-01
+  third: PrizeWinner[]; // Ba — 2 doi thua BK-01, BK-02
+  fifth: PrizeWinner | null; // Khuyen khich — thua PO-01
+  anyDecided: boolean; // Da co it nhat 1 giai duoc xac dinh
+  allDecided: boolean; // Giai da ket thuc (da co vo dich)
+}
+function loserOf(p: PairingState | undefined): PrizeWinner | null {
+  if (!p || p.winner_team_id == null) return null;
+  if (p.winner_team_id === p.team_a_id) {
+    return p.team_b_id != null ? { teamId: p.team_b_id, teamName: p.team_b_name ?? `Đội ${p.team_b_id}` } : null;
+  }
+  if (p.winner_team_id === p.team_b_id) {
+    return p.team_a_id != null ? { teamId: p.team_a_id, teamName: p.team_a_name ?? `Đội ${p.team_a_id}` } : null;
+  }
+  return null;
+}
+function winnerOf(p: PairingState | undefined): PrizeWinner | null {
+  if (!p || p.winner_team_id == null) return null;
+  if (p.winner_team_id === p.team_a_id) return { teamId: p.team_a_id!, teamName: p.team_a_name ?? `Đội ${p.team_a_id}` };
+  if (p.winner_team_id === p.team_b_id) return { teamId: p.team_b_id!, teamName: p.team_b_name ?? `Đội ${p.team_b_id}` };
+  return null;
+}
+export function computePrizes(state: FullState): Prizes {
+  const byId = new Map(state.pairings.map((p) => [p.id, p]));
+  const ck = byId.get('CK-01');
+  const bk1 = byId.get('BK-01');
+  const bk2 = byId.get('BK-02');
+  const po = byId.get('PO-01');
+  const champion = winnerOf(ck);
+  const runnerUp = loserOf(ck);
+  const third = [loserOf(bk1), loserOf(bk2)].filter((x): x is PrizeWinner => x != null);
+  const fifth = loserOf(po);
+  const anyDecided = champion != null || runnerUp != null || third.length > 0 || fifth != null;
+  return { champion, runnerUp, third, fifth, anyDecided, allDecided: champion != null };
+}
+
 export function fmtClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const m = Math.floor(s / 60);
