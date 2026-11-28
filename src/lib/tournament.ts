@@ -85,10 +85,10 @@ export interface PairingDef {
   slotB: string;
 }
 export const PAIRING_DEFS: PairingDef[] = [
-  { id: 'N1-01', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Cặp 1', slotA: 'N1T1', slotB: 'N1T2' },
-  { id: 'N1-02', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Cặp 2', slotA: 'N1T1', slotB: 'N1T3' },
-  { id: 'N1-03', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Cặp 3', slotA: 'N1T2', slotB: 'N1T3' },
-  { id: 'N2-01', stage: 'branch', branch: 'N2', label: 'Nhánh 2 · Cặp 1', slotA: 'N2T1', slotB: 'N2T2' },
+  { id: 'N1-01', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Lượt 1', slotA: 'N1T1', slotB: 'N1T2' },
+  { id: 'N1-02', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Lượt 2', slotA: 'N1T1', slotB: 'N1T3' },
+  { id: 'N1-03', stage: 'branch', branch: 'N1', label: 'Nhánh 1 · Lượt 3', slotA: 'N1T2', slotB: 'N1T3' },
+  { id: 'N2-01', stage: 'branch', branch: 'N2', label: 'Nhánh 2 · Lượt 1', slotA: 'N2T1', slotB: 'N2T2' },
   { id: 'PO-01', stage: 'playoff', branch: null, label: 'Play-off', slotA: 'N1#3', slotB: 'N2#2' },
   { id: 'BK-01', stage: 'semi', branch: null, label: 'Bán kết 1', slotA: 'N1#1', slotB: 'PO-01W' },
   { id: 'BK-02', stage: 'semi', branch: null, label: 'Bán kết 2', slotA: 'N1#2', slotB: 'N2#1' },

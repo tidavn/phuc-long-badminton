@@ -104,7 +104,7 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
     .join(' · ');
   return (
     <div className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 p-4 text-center shadow-sm">
-      <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Đội thắng cặp</p>
+      <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Đội thắng lượt</p>
       <p className="mt-1 text-2xl font-black leading-tight text-amber-800">{winnerName ?? `Đội ${p.winner_team_id}`}</p>
       <p className="text-sm font-bold text-slate-600">thắng {loserName ?? '—'}</p>
       <p className="mt-2 text-sm font-bold text-[#2e1065]">Điểm các trận: {scoreLine}</p>
@@ -235,7 +235,7 @@ export function IntroTab({ state }: TabProps) {
         <p className="mt-1 text-sm text-slate-700">Thể thức: {TOURNAMENT.format}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.teams} đội</p><p className="text-slate-600">{TOURNAMENT.totalPlayers} vận động viên</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.pairings} cặp đấu</p><p className="text-slate-600">{TOURNAMENT.totalMatches} trận · {TOURNAMENT.courts} sân</p></div>
+          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.pairings} lượt đấu</p><p className="text-slate-600">{TOURNAMENT.totalMatches} trận · {TOURNAMENT.courts} sân</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.dateLabel}</p><p className="text-slate-600">Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Bốc thăm: {drawn}/15 lượt</p><p className="text-slate-600">{state.draw_status.done ? 'Đã bốc xong' : 'Chưa bốc xong'}</p></div>
           <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Đã đấu: {finished}/{TOURNAMENT.totalMatches} trận</p><p className="text-slate-600">Dự kiến kết thúc {TOURNAMENT.expectedFinish}</p></div>
@@ -257,7 +257,7 @@ export function OverviewTab({ state }: TabProps) {
         <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.teams.length}</p><p className="text-slate-600">Đội</p></div>
           <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.players.length}</p><p className="text-slate-600">Vận động viên</p></div>
-          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.pairings.length}</p><p className="text-slate-600">Cặp đấu</p></div>
+          <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{state.pairings.length}</p><p className="text-slate-600">Lượt đấu</p></div>
           <div className="rounded-xl bg-violet-50 p-3 text-center"><p className="text-xl font-black text-[#2e1065]">{TOURNAMENT.totalMatches}</p><p className="text-slate-600">Trận đấu</p></div>
         </div>
         <p className="mt-3 text-sm text-slate-700">
@@ -775,7 +775,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         </span>
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
-      {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng cặp.</p>}
+      {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng lượt.</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5b21b6] text-lg font-black text-white">+1</button>
         <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
@@ -849,13 +849,13 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-violet-100 pt-3 text-sm">
-            <span className="font-semibold">Đội thắng cặp:</span>
+            <span className="font-semibold">Đội thắng lượt:</span>
             <select
               value={p.winner_team_id ? String(p.winner_team_id) : ''}
               onChange={async (e) => {
                 const v = e.target.value;
                 const s = await act('setPairingWinner', { pairingId: p.id, teamId: v === '' ? null : Number(v) });
-                if (s) notify(v === '' ? 'Đã xóa đội thắng cặp (chạy lại theo trận 4).' : `Đội thắng cặp: Đội ${v}.`);
+                if (s) notify(v === '' ? 'Đã xóa đội thắng lượt (chạy lại theo trận 4).' : `Đội thắng lượt: Đội ${v}.`);
               }}
               className="rounded-lg border border-violet-300 px-2 py-1"
             >
@@ -864,13 +864,13 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
               {p.team_b_id && <option value={p.team_b_id}>{p.team_b_name}</option>}
             </select>
             <button
-              onClick={() => confirm('Đặt lại cả cặp?', `Xóa điểm của cả 4 trận trong cặp ${p.id} và đội thắng cặp.`, async () => {
+              onClick={() => confirm('Đặt lại cả lượt?', `Xóa điểm của cả 4 trận trong lượt ${p.id} và đội thắng lượt.`, async () => {
                 const s = await act('resetPairing', { pairingId: p.id });
-                if (s) notify(`Đã đặt lại cặp ${p.id}.`);
+                if (s) notify(`Đã đặt lại lượt ${p.id}.`);
               })}
               className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700"
             >
-              Đặt lại cả cặp
+              Đặt lại cả lượt
             </button>
           </div>
         </Card>
@@ -924,7 +924,7 @@ export function StandingsTab({ state }: TabProps) {
               </table>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Xếp theo: điểm (+1 thắng cặp / −1 thua cặp) → tổng điểm ghi. {b.id === 'N1' ? 'Nhất nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off.' : 'Nhất nhánh 2 vào bán kết 2, nhì vào play-off.'}
+              Xếp theo: điểm (+1 thắng lượt / −1 thua lượt) → tổng điểm ghi. {b.id === 'N1' ? 'Nhất nhánh 1 vào bán kết 1, nhì vào bán kết 2, ba vào play-off.' : 'Nhất nhánh 2 vào bán kết 2, nhì vào play-off.'}
             </p>
           </Card>
         );
@@ -1067,15 +1067,15 @@ export function RulesTab() {
         <div className="space-y-3 text-sm leading-relaxed text-slate-700">
           <section>
             <h3 className="font-extrabold text-[#2e1065]">1. Thể thức</h3>
-            <p>Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 80 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 cặp), Nhánh 2 có 2 đội (1 cặp). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 cặp đấu, 32 trận.</p>
+            <p>Giải Nội Bộ Phúc Long Badminton lần 2 năm 2026 thi đấu theo thể thức Cuộc Đua 80 Điểm. 5 đội, mỗi đội 4 vận động viên (1 A, 1 B1, 1 B2, 1 Nữ). Chia 2 nhánh: Nhánh 1 có 3 đội đánh vòng tròn (3 lượt), Nhánh 2 có 2 đội (1 lượt). Sau vòng nhánh: play-off (hạng 3 Nhánh 1 gặp hạng 2 Nhánh 2), 2 bán kết và chung kết. Tổng cộng 8 lượt đấu, 32 trận.</p>
           </section>
           <section>
-            <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng cặp</h3>
-            <p>Mỗi cặp đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng CẶP (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc và được +1 điểm cho vòng nhánh (đội thua −1 điểm) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng cặp và được +1 điểm). Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng cặp và được +1 điểm. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
+            <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng lượt</h3>
+            <p>Mỗi lượt đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng LƯỢT (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc và được +1 điểm cho vòng nhánh (đội thua −1 điểm) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng lượt và được +1 điểm). Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng lượt và được +1 điểm. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
-            <p>Xếp theo điểm (+1 mỗi cặp thắng, −1 mỗi cặp thua), rồi tổng điểm ghi (điểm kiếm được). Nhất Nhánh 1 vào bán kết 1, nhì Nhánh 1 vào bán kết 2, ba Nhánh 1 vào play-off; nhất Nhánh 2 vào bán kết 2, nhì Nhánh 2 vào play-off. Thắng play-off vào bán kết 1.</p>
+            <p>Xếp theo điểm (+1 mỗi lượt thắng, −1 mỗi lượt thua), rồi tổng điểm ghi (điểm kiếm được). Nhất Nhánh 1 vào bán kết 1, nhì Nhánh 1 vào bán kết 2, ba Nhánh 1 vào play-off; nhất Nhánh 2 vào bán kết 2, nhì Nhánh 2 vào play-off. Thắng play-off vào bán kết 1.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">4. Bốc thăm</h3>
@@ -1087,7 +1087,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
-            <p>Trọng tài sửa ngay trên web: bấm −1 hoặc hoàn tác điểm vừa bấm, nhập điểm tay, mở lại trận đã kết thúc nhầm (giữ nguyên điểm), sửa giờ bắt đầu/kết thúc bằng tay, đặt lại 1 trận hoặc cả cặp, đổi hoặc xóa đội thắng cặp. Mọi thao tác xóa đều hỏi xác nhận trước.</p>
+            <p>Trọng tài sửa ngay trên web: bấm −1 hoặc hoàn tác điểm vừa bấm, nhập điểm tay, mở lại trận đã kết thúc nhầm (giữ nguyên điểm), sửa giờ bắt đầu/kết thúc bằng tay, đặt lại 1 trận hoặc cả lượt, đổi hoặc xóa đội thắng lượt. Mọi thao tác xóa đều hỏi xác nhận trước.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>

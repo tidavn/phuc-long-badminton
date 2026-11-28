@@ -181,7 +181,7 @@ function resolveSlot(slot: string, ctx: Ctx): number | null {
 // Neu khong, trong tai co the bam diem cho tran "doi A vs Chua xep doi".
 async function guardTeamsSet(pairingId: string): Promise<void> {
   const { teamA, teamB } = await resolvePairingTeams(pairingId);
-  if (teamA == null || teamB == null) throw err('Cặp đấu chưa đủ 2 đội (một đội còn chờ kết quả vòng trước).');
+  if (teamA == null || teamB == null) throw err('Lượt đấu chưa đủ 2 đội (một đội còn chờ kết quả vòng trước).');
 }
 
 function computeStandings(
@@ -937,7 +937,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
     case 'resetPairing': {
       const pairingId = String(body.pairingId ?? '');
       const ms = await getPairingMatches(pairingId);
-      if (ms.length === 0) throw err('Không tìm thấy cặp đấu.');
+      if (ms.length === 0) throw err('Không tìm thấy lượt đấu.');
       await withClient(async (q) => {
         await q('BEGIN');
         try {
@@ -960,7 +960,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
       const teamId = body.teamId === null || body.teamId === undefined ? null : Number(body.teamId);
       const { rows } = await query<DbPairing>(`SELECT * FROM pairings WHERE id=$1`, [pairingId]);
       const p = rows[0];
-      if (!p) throw err('Không tìm thấy cặp đấu.');
+      if (!p) throw err('Không tìm thấy lượt đấu.');
       if (teamId === null) {
         // Xoa chon tay -> cho chay lai theo tran 4 (neu tran 4 da xong).
         const ms = await getPairingMatches(pairingId);
@@ -993,7 +993,7 @@ export async function runAction(body: Record<string, unknown>): Promise<FullStat
         const m40 = ms0.find((x) => x.match_no === 4);
         if (!m40 || m40.status !== 'finished') throw err('Chỉ chốt tay đội thắng sau khi trận 4 đã kết thúc. Hãy nhập điểm trận 4 trước.');
         const { teamA, teamB } = await resolvePairingTeams(pairingId);
-        if (teamId !== teamA && teamId !== teamB) throw err('Đội thắng phải là 1 trong 2 đội của cặp đấu.');
+        if (teamId !== teamA && teamId !== teamB) throw err('Đội thắng phải là 1 trong 2 đội của lượt đấu.');
         await query(`UPDATE pairings SET winner_team_id=$1, winner_manual=TRUE WHERE id=$2`, [teamId, pairingId]);
       }
       return assembleState();
