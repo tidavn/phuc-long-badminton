@@ -206,11 +206,13 @@ export interface PrizeWinner {
 export interface Prizes {
   champion: PrizeWinner | null; // Vo dich — thang CK-01
   runnerUp: PrizeWinner | null; // Nhi — thua CK-01
-  // Ba — 2 doi thua BK-01/BK-02, giu rieng tung ban ket (khong dung mang
-  // loc: neu chi 1 ban ket xong thi doi thua ban ket do se bi gan nham
-  // sang nhan "ban ket 1").
-  third: { bk1: PrizeWinner | null; bk2: PrizeWinner | null };
-  fifth: PrizeWinner | null; // Khuyen khich — thua PO-01
+  // Ba — 1 doi duy nhat: trong 2 doi thua ban ket, doi nao co TONG DIEM
+  // cao hon trong tran ban ket cua minh thi duoc Ba. Chi chot khi CA 2
+  // ban ket da xong; neu chi 1 ban ket xong thi chua chot Ba (de tranh
+  // gan nham doi thua ban ket do sang nhan "ban ket 1").
+  third: PrizeWinner | null;
+  // Khuyen khich — 2 doi: doi thua ban ket con lai + doi thua PO-01.
+  consolation: PrizeWinner[];
   anyDecided: boolean; // Da co it nhat 1 giai duoc xac dinh
   allDecided: boolean; // Giai da ket thuc (da co vo dich)
 }
@@ -239,6 +241,17 @@ function winnerOf(p: PairingState | undefined): PrizeWinner | null {
   if (p.winner_team_id === p.team_b_id) return { teamId: p.team_b_id!, teamName: p.team_b_name ?? `Đội ${p.team_b_id}` };
   return null;
 }
+// Tong diem cua 1 doi trong 1 cap = diem tran 4 dang TONG (score_a/
+// score_b cua tran 4: da gom diem mang sang tu tran 1-3 + diem rieng
+// tran 4). Tra null neu cap chua xong hoac doi khong co trong cap.
+function totalOf(p: PairingState | undefined, teamId: number | null): number | null {
+  if (!isDecided(p) || teamId == null) return null;
+  const m4 = p.matches.find((m) => m.match_no === 4);
+  if (!m4 || m4.score_a == null || m4.score_b == null) return null;
+  if (teamId === p.team_a_id) return m4.score_a;
+  if (teamId === p.team_b_id) return m4.score_b;
+  return null;
+}
 export function computePrizes(state: FullState): Prizes {
   const byId = new Map(state.pairings.map((p) => [p.id, p]));
   const ck = byId.get('CK-01');
@@ -247,10 +260,40 @@ export function computePrizes(state: FullState): Prizes {
   const po = byId.get('PO-01');
   const champion = winnerOf(ck);
   const runnerUp = loserOf(ck);
-  const third = { bk1: loserOf(bk1), bk2: loserOf(bk2) };
-  const fifth = loserOf(po);
-  const anyDecided = champion != null || runnerUp != null || third.bk1 != null || third.bk2 != null || fifth != null;
-  return { champion, runnerUp, third, fifth, anyDecided, allDecided: champion != null };
+  // Giai Ba: so 2 doi thua ban ket theo TONG DIEM trong tran ban ket cua
+  // minh; cao hon duoc Ba, thap hon xuong Khuyen khich. Chi chot khi ca 2
+  // ban ket da xong. Bang tong: tiebreak bang hieu so (tong ghi - tong
+  // thua) trong tran ban ket do; van bang thi doi thua BK-01 duoc Ba
+  // (deterministic — tranh truong hop khong co doi nao duoc Ba).
+  const lose1 = loserOf(bk1);
+  const lose2 = loserOf(bk2);
+  let third: PrizeWinner | null = null;
+  let semiConsolation: PrizeWinner | null = null;
+  if (lose1 && lose2) {
+    const t1 = totalOf(bk1, lose1.teamId) ?? 0;
+    const t2 = totalOf(bk2, lose2.teamId) ?? 0;
+    let first = lose1;
+    let second = lose2;
+    if (t2 > t1) {
+      first = lose2;
+      second = lose1;
+    } else if (t2 === t1) {
+      const d1 = t1 - (totalOf(bk1, bk1!.winner_team_id) ?? 0);
+      const d2 = t2 - (totalOf(bk2, bk2!.winner_team_id) ?? 0);
+      if (d2 > d1) {
+        first = lose2;
+        second = lose1;
+      }
+    }
+    third = first;
+    semiConsolation = second;
+  }
+  const consolation: PrizeWinner[] = [];
+  if (semiConsolation) consolation.push(semiConsolation);
+  const poLoser = loserOf(po);
+  if (poLoser) consolation.push(poLoser);
+  const anyDecided = champion != null || runnerUp != null || third != null || consolation.length > 0;
+  return { champion, runnerUp, third, consolation, anyDecided, allDecided: champion != null };
 }
 
 export function fmtClock(totalSeconds: number): string {

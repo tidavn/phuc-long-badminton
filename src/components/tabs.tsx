@@ -152,9 +152,9 @@ function TrophySvg() {
 // Muc VINH DANH — CHI hien khi giai ket thuc han (CK-01 co doi thang),
 // o tren dau tien cua Tong quan va Xep hang. Kicker "PHUC LONG
 // BADMINTON" + dong ten giai, san khau tim dam, cup vang SVG co logo o
-// giua + logo goc phai, buc Nhat/Nhi/dong Ba (2 doi Ba chung 1 cot) /
-// Khuyen khich, phao hoa tu ban + nut "Ban lai phao hoa". Ten thanh
-// vien chi ten, khong tien to vi tri.
+// giua + logo goc phai, buc Nhat/Nhi/Ba (moi giai 1 doi) / Khuyen khich
+// (2 doi: doi thua ban ket con lai + doi thua play-off), phao hoa tu ban
+// + nut "Ban lai phao hoa". Ten thanh vien chi ten, khong tien to vi tri.
 export function HonorsSection({ state }: { state: FullState }) {
   const prizes = computePrizes(state);
   const [burstKey, setBurstKey] = useState(1);
@@ -172,7 +172,7 @@ export function HonorsSection({ state }: { state: FullState }) {
     if (rank === '2') return { height: '3.7rem', background: 'linear-gradient(180deg,#d1d5db,#6b7280)', color: '#111827', boxShadow: 'inset 0 2px 0 rgba(255,255,255,.6), inset 0 -8px 14px rgba(0,0,0,.25)' };
     return { height: '2.7rem', background: 'linear-gradient(180deg,#d97706,#92400e)', color: '#fff7ed', boxShadow: 'inset 0 2px 0 rgba(255,255,255,.35), inset 0 -8px 14px rgba(0,0,0,.3)' };
   };
-  const pod = (w: PrizeWinner | null, rank: '1' | '2', label: string, delay: string) => {
+  const pod = (w: PrizeWinner | null, rank: '1' | '2' | '3', label: string, delay: string) => {
     if (!w) return null;
     return (
       <div className="honor-in flex min-w-0 flex-col items-center" style={{ animationDelay: delay }}>
@@ -193,7 +193,6 @@ export function HonorsSection({ state }: { state: FullState }) {
       </div>
     );
   };
-  const third: PrizeWinner[] = [prizes.third.bk1, prizes.third.bk2].filter((w): w is PrizeWinner => w != null);
   return (
     <div className="relative overflow-hidden rounded-3xl border border-amber-500/40 bg-[radial-gradient(130%_95%_at_50%_-10%,#8b5cf6_0%,#6d28d9_48%,#4c1d95_100%)] p-5 text-white shadow-[0_12px_28px_-10px_rgba(76,29,149,0.35)]">
       <Fireworks burstKey={burstKey} />
@@ -215,34 +214,23 @@ export function HonorsSection({ state }: { state: FullState }) {
             <img src={LOGO_DATA_URI} alt="Logo giải" className="h-[84%] w-[84%] object-contain" />
           </span>
         </div>
-        {/* Buc: Nhi trai, Nhat giua cao nhat, dong Ba phai (2 doi chung 1 cot) */}
+        {/* Buc: Nhi trai, Nhat giua cao nhat, Ba phai (moi giai 1 doi) */}
         <div className="mt-4 grid grid-cols-[1fr_1.25fr_1fr] items-end gap-2">
           {pod(prizes.runnerUp, '2', 'Giải Nhì', '.35s')}
           {pod(prizes.champion, '1', 'Giải Nhất · Vô địch', '.15s')}
-          <div className="honor-in flex min-w-0 flex-col items-center" style={{ animationDelay: '.55s' }}>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#d6c9fa]">Giải Ba</p>
-            {third.length > 0 ? (
-              third.map((w, i) => (
-                <div key={w.teamId} className="w-full text-center">
-                  {i > 0 && <div className="mx-auto my-1 w-[55%] border-t border-dashed border-[#cfc2f5]/45" />}
-                  <p className="mt-1 text-center text-lg font-black leading-tight text-white">{w.teamName}</p>
-                  <p className="text-center text-[0.8125rem] font-medium leading-relaxed text-[#cfc2f5]">{memberNames(w)}</p>
-                </div>
-              ))
-            ) : (
-              <p className="mt-1 text-center text-lg font-black leading-tight text-white">—</p>
-            )}
-            <div className="mt-2 flex w-full items-start justify-center rounded-t-[0.65rem] pt-1 text-[1.75rem] font-black leading-tight" style={stepStyle('3')}>
-              3
-            </div>
-          </div>
+          {pod(prizes.third, '3', 'Giải Ba', '.55s')}
         </div>
-        {/* Khuyen khich: dai rieng duoi buc */}
-        {prizes.fifth && (
+        {/* Khuyen khich: dai rieng duoi buc — 2 doi (thua ban ket con lai + thua play-off) */}
+        {prizes.consolation.length > 0 && (
           <div className="honor-in mt-4 flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 rounded-[0.8rem] border border-amber-400/40 bg-white/[0.07] px-3 py-2" style={{ animationDelay: '.75s' }}>
             <span className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Giải Khuyến khích</span>
-            <b className="text-base font-black">{prizes.fifth.teamName}</b>
-            <span className="text-[0.8125rem] font-medium text-[#cfc2f5]">{memberNames(prizes.fifth)}</span>
+            {prizes.consolation.map((w, i) => (
+              <span key={w.teamId} className="flex flex-wrap items-baseline gap-x-2">
+                {i > 0 && <span className="font-black text-amber-300/70">·</span>}
+                <b className="text-base font-black">{w.teamName}</b>
+                <span className="text-[0.8125rem] font-medium text-[#cfc2f5]">{memberNames(w)}</span>
+              </span>
+            ))}
           </div>
         )}
         <div className="mt-4 text-center">
@@ -342,8 +330,8 @@ export function OverviewTab({ state }: TabProps) {
           {[
             ['Giải Nhất', 'Cúp + huy chương + phong bì dưới 1 tỷ'],
             ['Giải Nhì', 'Huy chương + phong bì dưới 500 triệu'],
-            ['Đồng Giải Ba', 'Huy chương + phong bì dưới 200 triệu'],
-            ['Giải Khuyến khích', 'Huy chương + 10 cốc bia'],
+            ['Giải Ba', 'Huy chương + phong bì dưới 200 triệu — đội thua bán kết có tổng điểm cao hơn'],
+            ['Giải Khuyến khích', 'Huy chương + 10 cốc bia — 2 đội: đội thua bán kết còn lại + đội thua play-off'],
           ].map(([name, detail]) => (
             <div key={name} className="rounded-xl bg-violet-50 px-3 py-2">
               <p className="text-base font-extrabold text-[#2a1a4e]">{name}</p>
@@ -2040,7 +2028,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>
-            <p>Giải Nhất: Cúp + huy chương + phong bì dưới 1 tỷ — đội vô địch chung kết. Giải Nhì: Huy chương + phong bì dưới 500 triệu — đội thua chung kết. Đồng Giải Ba: Huy chương + phong bì dưới 200 triệu — 2 đội thua bán kết (đồng giải Ba, không đá tranh hạng 3). Giải Khuyến khích: Huy chương + 10 cốc bia — đội thua play-off (hạng 5). Từ play-off trở đi thua là bị loại.</p>
+            <p>Giải Nhất: Cúp + huy chương + phong bì dưới 1 tỷ — đội vô địch chung kết. Giải Nhì: Huy chương + phong bì dưới 500 triệu — đội thua chung kết. Giải Ba: Huy chương + phong bì dưới 200 triệu — 1 đội: trong 2 đội thua bán kết, đội nào có tổng điểm cao hơn trong trận bán kết của mình thì được Giải Ba (không đá tranh hạng 3; nếu bằng tổng điểm thì xét hiệu số trong trận bán kết đó, vẫn bằng thì đội thua Bán kết 1 được Giải Ba). Giải Khuyến khích: Huy chương + 10 cốc bia — 2 đội: đội thua bán kết còn lại và đội thua play-off. Từ play-off trở đi thua là bị loại.</p>
           </section>
         </div>
       </Card>
