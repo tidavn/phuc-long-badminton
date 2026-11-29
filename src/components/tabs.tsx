@@ -113,7 +113,7 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
     .join(' · ');
   return (
     <div className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 p-4 text-center shadow-sm">
-      <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Đội thắng lượt</p>
+      <p className="text-xs font-black uppercase tracking-widest text-amber-700">🏆 Đội thắng {p.label}</p>
       <p className="mt-1 text-2xl font-black leading-tight text-amber-800">{winnerName ?? `Đội ${p.winner_team_id}`}</p>
       <p className="text-sm font-bold text-slate-600">thắng {loserName ?? '—'}</p>
       <p className="mt-2 text-sm font-bold text-[#2e1065]">Điểm các trận: {scoreLine}</p>
@@ -1670,13 +1670,13 @@ export function ScoringTab({ state, act, confirm, notify, now, onStartMatch }: T
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-violet-100 pt-3 text-sm">
-            <span className="font-semibold">Đội thắng lượt:</span>
+            <span className="font-semibold">Đội thắng {p.label}:</span>
             <select
               value={p.winner_team_id ? String(p.winner_team_id) : ''}
               onChange={async (e) => {
                 const v = e.target.value;
                 const s = await act('setPairingWinner', { pairingId: p.id, teamId: v === '' ? null : Number(v) });
-                if (s) notify(v === '' ? 'Đã xóa đội thắng lượt (chạy lại theo trận 4).' : `Đội thắng lượt: Đội ${v}.`);
+                if (s) notify(v === '' ? `Đã xóa đội thắng ${p.label} (chạy lại theo trận 4).` : `Đội thắng ${p.label}: Đội ${v}.`);
               }}
               className="rounded-lg border border-violet-300 px-2 py-1"
             >
