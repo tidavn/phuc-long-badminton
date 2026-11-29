@@ -523,18 +523,55 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
   const [swapB, setSwapB] = useState('');
   const [showRoster, setShowRoster] = useState(false);
   const [redrawEventId, setRedrawEventId] = useState('');
+  // Hieu ung quay ten khi boc tham: quay ten cac VDV con lai cua vong
+  // hien tai ~80ms/ten trong 1.6s roi dung o nguoi boc duoc.
+  const [spinning, setSpinning] = useState(false);
+  const [spinName, setSpinName] = useState<string | null>(null);
+  const [lastDraw, setLastDraw] = useState<{ woman: string; player: string; round: Position; teamId: number } | null>(null);
+  const spinTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(
+    () => () => {
+      if (spinTimer.current) clearInterval(spinTimer.current);
+    },
+    [],
+  );
   const ds = state.draw_status;
   const currentWoman = ds.round && ds.turn >= 1 && ds.turn <= 5
     ? state.teams[ds.turn - 1]?.members.find((m) => m.position === 'Nu')
     : null;
 
   const doDraw = async () => {
+    if (spinning || busy || ds.done) return;
+    // Chi quay ten cac VDV nam con chua duoc boc o vong hien tai.
+    const remaining = state.players.filter((p) => p.position === ds.round && !p.team_id);
+    if (remaining.length === 0) {
+      notify('Không còn vận động viên nào để bốc ở vòng này.', true);
+      return;
+    }
+    setSpinning(true);
+    setLastDraw(null);
+    let i = Math.floor(Math.random() * remaining.length);
+    setSpinName(remaining[i].name);
+    spinTimer.current = setInterval(() => {
+      i = (i + 1) % remaining.length;
+      setSpinName(remaining[i].name);
+    }, 80);
+    await new Promise((r) => setTimeout(r, 1600));
+    if (spinTimer.current) {
+      clearInterval(spinTimer.current);
+      spinTimer.current = null;
+    }
     const before = state.draw_events.length;
     const s = await act('drawNext');
     if (s && s.draw_events.length > before) {
       const ev = s.draw_events[s.draw_events.length - 1];
+      setSpinName(ev.player_name);
+      setLastDraw({ woman: ev.woman_name, player: ev.player_name, round: ev.round, teamId: ev.team_id });
       onDrawn?.(ev.team_id, ev.player_name);
+    } else {
+      setSpinName(null);
     }
+    setSpinning(false);
   };
 
   const doSwap = async () => {
@@ -589,9 +626,20 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
               Lượt tiếp theo: <b>Vòng {ds.round === 'Nu' ? 'Nữ' : ds.round} · Lượt {ds.turn}</b>
               {currentWoman ? <> — <b>{currentWoman.name}</b> (Đội {ds.turn}) bốc</> : null}
             </p>
-            <button onClick={doDraw} disabled={busy} className="mt-2 w-full rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
-              Bốc thăm lượt {state.draw_events.length + 1}/15
+            <button onClick={doDraw} disabled={busy || spinning} className="mt-2 w-full rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
+              {spinning ? 'Đang bốc thăm…' : `Bốc thăm lượt ${state.draw_events.length + 1}/15`}
             </button>
+            {(spinning || spinName) && (
+              <div className="mt-3 rounded-2xl border-2 border-[#5011a0] bg-violet-50 px-4 py-4 text-center">
+                <p className="text-xs font-bold uppercase tracking-wide text-violet-600">{spinning ? 'Đang bốc thăm…' : 'Kết quả bốc thăm'}</p>
+                <p className="mt-1 text-3xl font-black text-[#5011a0]">{spinName}</p>
+                {!spinning && lastDraw && (
+                  <p className="mt-1 text-base font-bold text-[#2e1065]">
+                    {lastDraw.woman} bốc được {lastDraw.player} ({lastDraw.round}) — Đội {lastDraw.teamId}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
         <div className="mt-4">
@@ -602,7 +650,16 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
                 'Sẽ xóa toàn bộ kết quả bốc thăm, đội đã xếp, nhánh, nhật ký bốc thăm, điểm và kết quả tung xu các trận đã đánh (nếu có) để bốc lại từ đầu; đồng thời mở khóa chia nhánh và "Bốc lại 1 lượt", đưa cả 5 đội về "Chưa xếp nhánh". Dùng để bốc thử thoải mái trước ngày thi đấu, rồi đặt lại trước giờ bốc chính thức.',
                 async () => {
                   const s = await act('resetDraw');
-                  if (s) notify('Đã đặt lại bốc thăm — sẵn sàng bốc lại từ đầu.');
+                  if (s) {
+                    if (spinTimer.current) {
+                      clearInterval(spinTimer.current);
+                      spinTimer.current = null;
+                    }
+                    setSpinning(false);
+                    setSpinName(null);
+                    setLastDraw(null);
+                    notify('Đã đặt lại bốc thăm — sẵn sàng bốc lại từ đầu.');
+                  }
                 },
               )
             }
@@ -791,9 +848,9 @@ const BRANCH_GRID: [string, { tie: string; no: number } | null, { tie: string; n
 ];
 
 function GridCell({ cell }: { cell: { tie: string; no: number } | null }) {
-  if (!cell) return <td className="bg-violet-50 italic text-slate-500">Chờ đội chung</td>;
+  if (!cell) return <td className="whitespace-nowrap bg-violet-50 italic text-slate-500">Chờ đội chung</td>;
   return (
-    <td className="font-semibold">
+    <td className="whitespace-nowrap font-semibold">
       {cell.tie} · Trận {cell.no}
       <span className="block text-xs font-bold text-[#5011a0]">{matchContentLabel(cell.no)}</span>
     </td>
@@ -834,19 +891,21 @@ export function ScheduleTab({ state, now }: TabProps) {
       {intro}
       <Card>
         <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:00)</SectionTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] text-sm">
+        {/* Bang keo ngang tren dien thoai: min-width du rong de cot gio
+            khong bi cat, chu khong xuong dong lung tung. */}
+        <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <table className="w-full min-w-[600px] text-sm">
             <thead>
               <tr className="border-b-2 border-violet-100 bg-violet-50 text-left text-xs font-bold uppercase tracking-wide text-[#2a1a4e]">
-                <th className="py-2 pr-2">Giờ</th>
-                <th className="py-2 pr-2">Sân 1 · Nhánh 1</th>
-                <th className="py-2">Sân 2 · Nhánh 2 → phụ Nhánh 1</th>
+                <th className="whitespace-nowrap py-2 pr-2">Giờ</th>
+                <th className="whitespace-nowrap py-2 pr-2">Sân 1</th>
+                <th className="whitespace-nowrap py-2">Sân 2</th>
               </tr>
             </thead>
             <tbody>
               {BRANCH_GRID.map(([time, c1, c2]) => (
                 <tr key={time} className="border-t border-violet-100">
-                  <td className="py-1.5 font-black text-[#2e1065]">{time}</td>
+                  <td className="whitespace-nowrap py-1.5 font-black text-[#2e1065]">{time}</td>
                   <GridCell cell={c1} />
                   <GridCell cell={c2} />
                 </tr>
@@ -1287,7 +1346,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
         </button>
         {showEntry && (
           <div className="mt-3 border-t border-violet-100 pt-3">
-            <ScoringTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={false} />
+            <ScoringTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={false} onStartMatch={startMatchAndWizard} />
           </div>
         )}
       </Card>
@@ -1386,7 +1445,7 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: PairingState; act: TabProps['act']; confirm: TabProps['confirm']; notify: TabProps['notify']; now: number }) {
+function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: MatchState; p: PairingState; act: TabProps['act']; confirm: TabProps['confirm']; notify: TabProps['notify']; now: number; onStartMatch: (m: MatchState, p: PairingState) => void }) {
   // O nhap tay hien diem RIENG cua tran (tran 4: diem tran 4, cham 21
   // thang tran; tran 1-3: bang diem hien thi). He thong van nhan ca tong
   // diem o tran 4 neu trong tai nhap tong.
@@ -1472,7 +1531,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
         <span className="font-bold">–</span>
         <input value={inB} onChange={(e) => setInB(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
         <button onClick={saveScore} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
-        {m.status === 'scheduled' && <button onClick={() => act('startMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Bắt đầu trận</button>}
+        {m.status === 'scheduled' && <button onClick={() => onStartMatch(m, p)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Bắt đầu trận</button>}
         {m.status === 'live' && <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Kết thúc trận</button>}
         {m.status === 'finished' && (
           <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
@@ -1502,7 +1561,7 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
   );
 }
 
-export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
+export function ScoringTab({ state, act, confirm, notify, now, onStartMatch }: TabProps & { onStartMatch: (m: MatchState, p: PairingState) => void }) {
   return (
     <div className="space-y-4">
       <Card>
@@ -1520,7 +1579,7 @@ export function ScoringTab({ state, act, confirm, notify, now }: TabProps) {
           <TieWinnerBanner p={p} />
           <div className="mt-3 space-y-3">
             {p.matches.map((m) => (
-              <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} />
+              <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} onStartMatch={onStartMatch} />
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-violet-100 pt-3 text-sm">
