@@ -86,27 +86,27 @@ body {
 }
 
 /* ---------- Sơ đồ thi đấu (như demo): 5 cột thẳng, đường nối vuông góc ----------
-   Desktop: khung tuyệt đối 1240×760; điện thoại: xếp dọc theo thứ tự vòng. */
-.bracket { position: relative; width: 100%; aspect-ratio: 1240 / 760; }
+   Desktop: khung tuyệt đối 1400×920, giãn đều cho cân đối; điện thoại: xếp dọc theo thứ tự vòng. */
+.bracket { position: relative; width: 100%; aspect-ratio: 1400 / 920; }
 .bk-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .bk-line { stroke: #c4b5fd; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .bk-node { position: absolute; z-index: 1; }
-.bk-n1a { left: 0; top: 6%; width: 20%; }
-.bk-n1b { left: 0; top: 25%; width: 20%; }
-.bk-n1c { left: 0; top: 44%; width: 20%; }
-.bk-n2 { left: 0; top: 70%; width: 20%; }
-.bk-seed { left: 24%; top: 33%; width: 17%; }
-.bk-po { left: 45%; top: 40%; width: 13.5%; }
-.bk-bk1 { left: 62%; top: 21%; width: 15.5%; }
-.bk-bk2 { left: 62%; top: 60%; width: 15.5%; }
-.bk-ck { left: 81%; top: 39%; width: 16.5%; }
-.bk-champ { left: 81%; top: 62%; width: 16.5%; }
+.bk-n1a { left: 0; top: 6%; width: 18%; }
+.bk-n1b { left: 0; top: 27%; width: 18%; }
+.bk-n1c { left: 0; top: 48%; width: 18%; }
+.bk-n2 { left: 0; top: 72%; width: 18%; }
+.bk-seed { left: 22%; top: 36%; width: 15%; }
+.bk-po { left: 41%; top: 39%; width: 12.5%; }
+.bk-bk1 { left: 58%; top: 20%; width: 14.5%; }
+.bk-bk2 { left: 58%; top: 57%; width: 14.5%; }
+.bk-ck { left: 78%; top: 39%; width: 17%; }
+.bk-champ { left: 78%; top: 58%; width: 17%; }
 .bk-lab { position: absolute; z-index: 1; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: #5011a0; line-height: 1.3; white-space: nowrap; }
-.bk-lab-n1 { left: 0; top: 0.5%; }
-.bk-lab-n2 { left: 0; top: 64.5%; }
-.bk-lab-po { left: 45%; top: 34.5%; }
-.bk-lab-bk { left: 62%; top: 15.5%; }
-.bk-lab-ck { left: 81%; top: 33.5%; }
+.bk-lab-n1 { left: 0; top: 2%; }
+.bk-lab-n2 { left: 0; top: 68%; }
+.bk-lab-po { left: 41%; top: 35%; }
+.bk-lab-bk { left: 58%; top: 16%; }
+.bk-lab-ck { left: 78%; top: 35%; }
 .fb-card { border: 1px solid #cfc2ea; border-radius: 0.75rem; padding: 0.55rem 0.65rem; background: #fff; font-size: 0.875rem; line-height: 1.5; box-shadow: 0 1px 3px rgba(42, 26, 78, 0.08); }
 .fb-card.gold { border: 2px solid #fcd34d; background: #fffbeb; }
 .fb-ct { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; font-weight: 800; color: #2a1a4e; font-size: 0.9375rem; line-height: 1.35; margin-bottom: 0.3rem; }

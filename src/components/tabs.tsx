@@ -1934,26 +1934,26 @@ export function BracketTab({ state }: TabProps) {
       <Card>
         <SectionTitle>Sơ đồ thi đấu</SectionTitle>
         <div className="bracket">
-          {/* Duong noi bracket: chi doan ngang + doan doc vuong goc. */}
-          <svg className="bk-svg" viewBox="0 0 1240 760" preserveAspectRatio="none" aria-hidden="true">
+          {/* Duong noi bracket: chi doan ngang + doan doc vuong goc. Khung 1400×920, gian deu. */}
+          <svg className="bk-svg" viewBox="0 0 1400 920" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <marker id="bkArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
                 <path d="M0 0 L10 5 L0 10 z" fill="#7c3aed" />
               </marker>
             </defs>
-            <path className="bk-line" d="M248 102 H273 M248 246 H273 M248 391 H273 M248 588 H273" />
-            <path className="bk-line" d="M273 102 V588" />
-            <path className="bk-line" d="M273 346 H295" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M508 346 H533" />
-            <path className="bk-line" d="M533 216 V513" />
-            <path className="bk-line" d="M533 361 H555" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M533 216 H766" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M533 513 H766" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M725 361 H750 V216 H766" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M961 216 H986 M961 513 H986" />
-            <path className="bk-line" d="M986 216 V513" />
-            <path className="bk-line" d="M986 353 H1001" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M1107 412 V465" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M252 117 H280 M252 310 H280 M252 504 H280 M252 724 H280" />
+            <path className="bk-line" d="M280 117 V724" />
+            <path className="bk-line" d="M280 420 H308" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M518 420 H546" />
+            <path className="bk-line" d="M546 250 V590" />
+            <path className="bk-line" d="M546 420 H574" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M546 250 H812" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M546 590 H812" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M749 420 H775 V250 H812" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M1015 250 H1054 M1015 590 H1054" />
+            <path className="bk-line" d="M1054 250 V590" />
+            <path className="bk-line" d="M1054 420 H1092" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M1211 483 V533" markerEnd="url(#bkArrow)" />
           </svg>
           <div className="bk-lab bk-lab-n1">Nhánh 1 · 3 đội vòng tròn</div>
           <div className="bk-node bk-n1a">{byId.get('N1-01') && <FbCard p={byId.get('N1-01')!} />}</div>
