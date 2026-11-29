@@ -33,8 +33,8 @@ export interface TabProps {
   onDrawn?: (teamId: number, playerName: string) => void;
 }
 
-export function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-violet-100 bg-white p-4 shadow-sm ${className}`}>{children}</div>;
+export function Card({ children, className = '', id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return <div id={id} className={`rounded-2xl border border-violet-100 bg-white p-4 shadow-sm ${className}`}>{children}</div>;
 }
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -1038,7 +1038,127 @@ interface WizardState {
   firstReceiver: string;
 }
 
-function CourtCard({
+// Wizard tung xu hien NOI TUYEN trong the san (nhu ban demo): khung tim
+// ngay duoi dong "Che do trong tai", thay vi modal phu man hinh.
+// Du 4 buoc: doi thang tung xu -> phat cau truoc/chon san -> ai giao dau
+// -> ai nhan dau. Nut Quay lai (buoc >1) + Huy.
+export function TossWizardInline({
+  state,
+  wizard,
+  setWizard,
+  finishWizard,
+}: {
+  state: FullState;
+  wizard: WizardState;
+  setWizard: (w: WizardState | null) => void;
+  finishWizard: (firstReceiver: string) => void;
+}) {
+  const pairing = state.pairings.find((pp) => pp.id === wizard.pairingId) ?? null;
+  const match = pairing?.matches.find((x) => x.id === wizard.matchId) ?? null;
+  if (!pairing || !match) return null;
+  const serveTeam =
+    wizard.serveTeam ??
+    (wizard.choice === 'serve'
+      ? wizard.winnerTeam
+      : wizard.winnerTeam != null
+        ? wizard.winnerTeam === pairing.team_a_id
+          ? pairing.team_b_id
+          : pairing.team_a_id
+        : null);
+  const recvTeam = serveTeam != null ? (serveTeam === pairing.team_a_id ? pairing.team_b_id : pairing.team_a_id) : null;
+  const otherTeam = wizard.winnerTeam != null ? (wizard.winnerTeam === pairing.team_a_id ? pairing.team_b_id : pairing.team_a_id) : null;
+  const otherName = otherTeam === pairing.team_a_id ? pairing.team_a_name : pairing.team_b_name;
+  const winnerName = wizard.winnerTeam === pairing.team_a_id ? pairing.team_a_name : pairing.team_b_name;
+  const serveName = serveTeam === pairing.team_a_id ? pairing.team_a_name : pairing.team_b_name;
+  const recvName = recvTeam === pairing.team_a_id ? pairing.team_a_name : pairing.team_b_name;
+  // Nut buoc wizard nhu demo (.wiz-btn): khoi, full-width, chu trai, nen trang.
+  const wizBtn =
+    'mt-2 block min-h-[3.2rem] w-full rounded-xl border border-violet-200 bg-white px-3 py-3 text-left text-base font-bold text-[#5011a0]';
+  return (
+    <div className="mt-3 rounded-xl bg-violet-50 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.9375rem] font-extrabold text-[#5011a0]">Ghi kết quả tung xu — Bước {wizard.step}/4</span>
+        <span className="flex shrink-0 gap-1.5">
+          {wizard.step > 1 && (
+            <button
+              onClick={() => setWizard({ ...wizard, step: (wizard.step - 1) as 1 | 2 | 3 })}
+              className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-xs font-bold text-violet-700"
+            >
+              Quay lại
+            </button>
+          )}
+          <button
+            onClick={() => setWizard(null)}
+            className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-500"
+          >
+            Hủy
+          </button>
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">Trọng tài tung xu thật ngoài sân, rồi ghi lại kết quả tại đây.</p>
+      {wizard.step === 1 && (
+        <div>
+          <p className="mt-2 text-sm font-bold text-slate-700">Đội nào thắng tung xu?</p>
+          {[pairing.team_a_id, pairing.team_b_id].map((tid) =>
+            tid != null ? (
+              <button key={tid} onClick={() => setWizard({ ...wizard, winnerTeam: tid, step: 2 })} className={wizBtn}>
+                {tid === pairing.team_a_id ? pairing.team_a_name : pairing.team_b_name}
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
+      {wizard.step === 2 && (
+        <div>
+          <p className="mt-2 text-sm font-bold text-slate-700">{winnerName} thắng tung xu — chọn 1 trong 2:</p>
+          <button onClick={() => setWizard({ ...wizard, choice: 'serve', serveTeam: wizard.winnerTeam, step: 3 })} className={wizBtn}>
+            Phát cầu trước
+          </button>
+          <button
+            onClick={() =>
+              setWizard({
+                ...wizard,
+                choice: 'court',
+                serveTeam: wizard.winnerTeam === pairing.team_a_id ? pairing.team_b_id : pairing.team_a_id,
+                step: 3,
+              })
+            }
+            className={wizBtn}
+          >
+            Chọn sân
+          </button>
+          <p className="mt-2 text-xs text-slate-500">{otherName} tự nhận phần còn lại.</p>
+        </div>
+      )}
+      {wizard.step === 3 && serveTeam != null && (
+        <div>
+          <p className="mt-2 text-sm font-bold text-slate-700">Ai giao cầu đầu tiên cho {serveName}?</p>
+          {pairMemberNames(state, pairing, match.match_no, serveTeam).map((n) =>
+            n ? (
+              <button key={n} onClick={() => setWizard({ ...wizard, firstServer: n, step: 4 })} className={wizBtn}>
+                {n}
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
+      {wizard.step === 4 && recvTeam != null && (
+        <div>
+          <p className="mt-2 text-sm font-bold text-slate-700">Ai nhận cầu đầu tiên cho {recvName}?</p>
+          {pairMemberNames(state, pairing, match.match_no, recvTeam).map((n) =>
+            n ? (
+              <button key={n} onClick={() => finishWizard(n)} className={wizBtn}>
+                {n}
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CourtCard({
   court,
   state,
   act,
@@ -1049,6 +1169,9 @@ function CourtCard({
   onToggleRef,
   onStartMatch,
   onOpenWizard,
+  wizard,
+  setWizard,
+  finishWizard,
 }: {
   court: number;
   state: FullState;
@@ -1060,6 +1183,9 @@ function CourtCard({
   onToggleRef: () => void;
   onStartMatch: (m: MatchState, p: PairingState) => void;
   onOpenWizard: (m: MatchState, p: PairingState) => void;
+  wizard: WizardState | null;
+  setWizard: (w: WizardState | null) => void;
+  finishWizard: (firstReceiver: string) => void;
 }) {
   const found = findCourtMatch(state, court);
   const [inA, setInA] = useState('');
@@ -1109,22 +1235,25 @@ function CourtCard({
     }
   };
   return (
-    <Card className={m.status === 'live' ? 'border-amber-400' : ''}>
+    <Card id={`court-card-${court}`} className={m.status === 'live' ? 'border-amber-400' : ''}>
+      {/* Header nhu demo: "San X" + chip "N1-01 · Nhanh 1 · Luot 1 · Tran 1" + chip phai Sap dau/Dang dau. */}
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-extrabold text-[#2e1065]">Sân {court}</h3>
-        <StatusBadge status={m.status} />
-        <span className="text-sm font-bold text-slate-600">
-          {p.label} · {p.id} · Trận {m.match_no}
+        <span className="inline-block whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-bold text-[#5011a0]">
+          {p.id} · {p.label} · Trận {m.match_no}
         </span>
-        <span className="ml-auto text-sm font-semibold text-slate-600">
-          {m.status === 'live' && elapsed != null ? `Đồng hồ: ${fmtClock(elapsed)}` : m.duration_seconds != null ? `Thời lượng: ${fmtClock(m.duration_seconds)}` : `Dự kiến ${fmtTimeVN(m.projected_start)}`}
+        <span
+          className={`ml-auto inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${
+            upcoming ? 'bg-violet-100 text-violet-700' : m.status === 'live' ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-emerald-100 text-emerald-700'
+          }`}
+        >
+          {upcoming ? 'Sắp đấu' : m.status === 'live' ? 'Đang đấu' : 'Đã đấu xong'}
         </span>
       </div>
-      {upcoming && <p className="mt-1 text-xs font-bold text-violet-600">Sắp đấu {ready ? '' : '· chờ trận trước kết thúc'}</p>}
       {hist.length > 0 && (
         <div className="mt-2">
           <button onClick={() => setShowHist((v) => !v)} className="rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">
-            {showHist ? 'Ẩn lịch sử ▲' : 'Xem lại'}
+            Xem lại
           </button>
           {showHist && (
             <div className="mt-2 space-y-1 rounded-xl bg-violet-50 px-3 py-2 text-sm text-slate-600">
@@ -1137,44 +1266,46 @@ function CourtCard({
           )}
         </div>
       )}
-      <p className="mt-2 text-sm font-bold">
-        {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
-      </p>
-      <div className="mt-1 space-y-1 text-sm">
-        <p>
-          <span className="text-slate-500">{p.team_a_name ?? '—'}: </span>
-          <PairNames state={state} p={p} m={m} side="a" />
-        </p>
-        <p>
-          <span className="text-slate-500">{p.team_b_name ?? '—'}: </span>
-          <PairNames state={state} p={p} m={m} side="b" />
-        </p>
+      {/* Cap doi 2 cot nhu demo: ten doi dam tim 2 ben, ten cap ben duoi, nguoi giao cau huy hieu vang. */}
+      <div className="mt-2 flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[1.125rem] font-black leading-snug text-[#5011a0]">{p.team_a_name ?? 'Chưa xếp đội'}</p>
+          <p className="text-[0.9375rem] font-medium text-slate-700">
+            <PairNames state={state} p={p} m={m} side="a" />
+          </p>
+        </div>
+        <div className="min-w-0 flex-1 text-right">
+          <p className="text-[1.125rem] font-black leading-snug text-[#5011a0]">{p.team_b_name ?? 'Chưa xếp đội'}</p>
+          <p className="text-[0.9375rem] font-medium text-slate-700">
+            <PairNames state={state} p={p} m={m} side="b" />
+          </p>
+        </div>
       </div>
-      <div className="mt-2 flex items-center gap-3">
-        <span className="text-3xl font-black text-[#2e1065]">
-          <ScoreLine m={m} />
-        </span>
-        {m.status === 'finished' && <span className="text-xs font-bold text-emerald-700">Đã đấu xong</span>}
+      <div className="mt-2 text-center text-[2.75rem] font-black leading-none text-[#2e1065]">
+        <ScoreLine m={m} />
       </div>
+      {m.status === 'live' && elapsed != null && (
+        <p className="mt-1 text-center text-[1.125rem] font-extrabold text-[#b91c1c]">Đồng hồ: {fmtClock(elapsed)}</p>
+      )}
       {m.match_no === 4 && m.score_a != null && m.score_b != null && m4Note && (
         <p className="mt-1 text-center text-sm font-extrabold text-[#2a1a4e]">
           Tổng {m.score_a}–{m.score_b} · {m4Note}
         </p>
       )}
-      {/* Tung xu: 1 dong tom tat + nut "Sua lai"; chua ghi thi hien goi y. */}
+      {/* Tung xu nhu demo: da ghi thi dong tom tat + nut "Sua lai" (chi khi dang che do trong tai);
+          chua ghi thi chi goi y bang chu, nut "Ghi ket qua tung xu" nam trong vung trong tai ben duoi. */}
       {m.toss ? (
         <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm">
           <span className="font-bold text-[#2e1065]">Tung xu:</span> Đội {m.toss.winnerTeam} thắng tung xu · {m.toss.choice === 'serve' ? 'chọn phát cầu trước' : 'chọn sân'} · Giao đầu: <b>{m.toss.firstServer}</b> ({tossServeName}) · Nhận đầu: <b>{m.toss.firstReceiver}</b> ({tossRecvName})
           {m.toss.choice === 'serve' ? ` · Đội ${tossOtherId} chọn sân` : ` · ${tossServeName} phát cầu trước`}
-          <button onClick={() => onOpenWizard(m, p)} className="ml-2 font-bold text-violet-700 underline">Sửa lại</button>
+          {isRef && (
+            <button onClick={() => onOpenWizard(m, p)} className="ml-2 font-bold text-violet-700 underline">
+              Sửa lại
+            </button>
+          )}
         </p>
       ) : (
-        m.status !== 'scheduled' && (
-          <p className="mt-2 text-xs text-slate-500">
-            Ghi tung xu để hiện người giao cầu.{' '}
-            <button onClick={() => onOpenWizard(m, p)} className="font-bold text-violet-700 underline">Ghi tung xu</button>
-          </p>
-        )
+        m.status !== 'scheduled' && <p className="mt-2 text-xs text-slate-500">Ghi tung xu để hiện người giao cầu.</p>
       )}
       {/* Che do trong tai theo san */}
       {!isRef ? (
@@ -1184,59 +1315,60 @@ function CourtCard({
       ) : (
         <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-black uppercase tracking-wide text-violet-700">Trọng tài sân {court}</p>
-            <button onClick={onToggleRef} className="text-xs font-bold text-slate-500 underline">Thoát chế độ trọng tài</button>
+            <span className="rounded-full bg-[#b91c1c] px-3 py-1 text-xs font-extrabold text-white">Chế độ trọng tài</span>
+            <button onClick={onToggleRef} className="rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-xs font-bold text-violet-700">
+              Khóa lại
+            </button>
           </div>
-          {/* Ban bam diem trong tai: luoi 2 cot theo 2 doi — moi cot: ten
-              doi o tren, nut +1 TO phia tren, nut −1 ngay duoi +1 cung doi;
-              nut Hoan tac tach rieng 1 hang full-width o duoi cung.
-              touch-manipulation chong phong to khi bam nhanh lien tuc. */}
-          <div className="mx-auto grid max-w-xl grid-cols-2 gap-2">
-            <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-center text-sm font-extrabold text-violet-700">{p.team_a_name ?? '—'}</p>
-              <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
-              <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
-            </div>
-            <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-center text-sm font-extrabold text-violet-700">{p.team_b_name ?? '—'}</p>
-              <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
-              <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
-            </div>
-          </div>
-          <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="mx-auto mt-2 block min-h-11 w-full max-w-xl touch-manipulation rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác</button>
-          <div className="flex flex-wrap items-center gap-2">
-            <input value={inA} onChange={(e) => setInA(e.target.value)} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
-            <span className="font-bold">–</span>
-            <input value={inB} onChange={(e) => setInB(e.target.value)} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
-            <button onClick={saveManual} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {m.status === 'scheduled' && (
-              <button onClick={() => onStartMatch(m, p)} disabled={!ready} title={ready ? '' : 'Chờ trận trước trong lượt kết thúc'} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">
-                Bắt đầu trận
+          {/* Wizard tung xu noi tuyen trong the san (nhu demo): hien ngay sau
+              khi bam "Bat dau tran". Neu chua co wizard ma tran dang dau chua
+              ghi tung xu thi hien nut "Ghi ket qua tung xu" full-width. */}
+          {wizard && wizard.matchId === m.id ? (
+            <TossWizardInline state={state} wizard={wizard} setWizard={setWizard} finishWizard={finishWizard} />
+          ) : (
+            !m.toss &&
+            !upcoming && (
+              <button onClick={() => onOpenWizard(m, p)} className="w-full rounded-xl border border-violet-300 bg-white px-4 py-2.5 text-sm font-bold text-[#5011a0]">
+                Ghi kết quả tung xu
               </button>
-            )}
-            {m.status === 'live' && (
-              <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Kết thúc trận</button>
-            )}
-            {m.status === 'finished' && (
-              <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
-            )}
-            {!m.toss && m.status !== 'scheduled' && (
-              <button onClick={() => onOpenWizard(m, p)} className="rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-bold text-violet-700">Ghi tung xu</button>
-            )}
-            {m.status !== 'scheduled' && (
-              <button
-                onClick={() => confirm('Đặt lại trận này?', 'Xóa điểm, giờ và kết quả tung xu của riêng trận này, về trạng thái chưa đấu.', async () => {
-                  const s = await act('resetMatch', { matchId: m.id });
-                  if (s) notify('Đã đặt lại trận này.');
-                })}
-                className="rounded-lg bg-red-100 px-3 py-1.5 text-sm font-bold text-red-700"
-              >
-                Đặt lại trận
-              </button>
-            )}
-          </div>
+            )
+          )}
+          {upcoming ? (
+            <button onClick={() => onStartMatch(m, p)} disabled={!ready} title={ready ? '' : 'Chờ trận trước trong lượt kết thúc'} className="w-full rounded-xl bg-[#5011a0] px-4 py-2.5 text-sm font-black text-white disabled:opacity-40">
+              Bắt đầu trận
+            </button>
+          ) : (
+            <>
+              {/* Ban bam diem trong tai: luoi 2 cot theo 2 doi — moi cot: ten
+                  doi o tren, nut +1 TO phia tren, nut −1 ngay duoi +1 cung doi;
+                  nut Hoan tac tach rieng 1 hang full-width o duoi cung.
+                  touch-manipulation chong phong to khi bam nhanh lien tuc. */}
+              <div className="mx-auto grid max-w-xl grid-cols-2 gap-2">
+                <div className="flex min-w-0 flex-col gap-2">
+                  <p className="text-center text-sm font-extrabold text-violet-700">{p.team_a_name ?? '—'}</p>
+                  <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
+                  <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
+                </div>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <p className="text-center text-sm font-extrabold text-violet-700">{p.team_b_name ?? '—'}</p>
+                  <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="min-h-[4.6rem] w-full touch-manipulation rounded-xl bg-[#5011a0] text-3xl font-black text-white">+1</button>
+                  <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="min-h-[3.1rem] w-full touch-manipulation rounded-xl bg-violet-100 text-xl font-bold text-violet-700">−1</button>
+                </div>
+              </div>
+              <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="mx-auto mt-2 block min-h-11 w-full max-w-xl touch-manipulation rounded-xl bg-violet-100 text-sm font-bold text-violet-700">Hoàn tác</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={inA} onChange={(e) => setInA(e.target.value)} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
+                <span className="font-bold">–</span>
+                <input value={inB} onChange={(e) => setInB(e.target.value)} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-sm" />
+                <button onClick={saveManual} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
+                {m.status === 'live' && (
+                  <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">
+                    Kết thúc trận
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
     </Card>
@@ -1248,7 +1380,10 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
   const [showEntry, setShowEntry] = useState(false);
   const [wizard, setWizard] = useState<WizardState | null>(null);
 
+  // Mo wizard tung xu: nhu demo, mo wizard cung bat che do trong tai cua
+  // san do (de khung wizard noi tuyen trong the san luon hien).
   const openWizard = (m: MatchState, p: PairingState) => {
+    setRefMode((r) => ({ ...r, [m.court]: true }));
     setWizard({
       matchId: m.id,
       pairingId: p.id,
@@ -1262,7 +1397,8 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
   };
 
   // Bam "Bat dau tran" la hien luon wizard o buoc "Doi nao thang tung xu?"
-  // (neu tran chua co ket qua tung xu).
+  // (neu tran chua co ket qua tung xu). Wizard hien noi tuyen trong the
+  // san (nhu demo), ke ca khi bam tu muc Nhap diem.
   const startMatchAndWizard = async (m: MatchState, p: PairingState) => {
     const s = await act('startMatch', { matchId: m.id });
     if (!s) return;
@@ -1274,17 +1410,33 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
     }
   };
 
-  const wizardMatch = wizard ? state.pairings.flatMap((pp) => pp.matches).find((x) => x.id === wizard.matchId) ?? null : null;
-  const wizardPairing = wizard ? state.pairings.find((pp) => pp.id === wizard.pairingId) ?? null : null;
+  // Khi wizard moi mo (vd bam "Bat dau tran" tu muc Nhap diem o duoi trang),
+  // cuon the san chua tran do vao tam nhin de trong tai thay wizard ngay.
+  const prevWizardMatchId = useRef<string | null>(null);
+  useEffect(() => {
+    const id = wizard?.matchId ?? null;
+    if (id && id !== prevWizardMatchId.current) {
+      const court = state.pairings.flatMap((pp) => pp.matches).find((x) => x.id === id)?.court;
+      const el =
+        (court != null ? document.getElementById(`court-card-${court}`) : null) ??
+        document.getElementById('wizard-fallback-card');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    prevWizardMatchId.current = id;
+  }, [wizard, state.pairings]);
+
+  // Doi phat cau suy tu lua chon o buoc 2: chon "phat cau truoc" thi doi
+  // thang phat; chon "chon san" thi doi thua phat.
+  const wizardPairingForFinish = wizard ? state.pairings.find((pp) => pp.id === wizard.pairingId) ?? null : null;
   const wizardServeTeam =
     wizard?.serveTeam ??
-    (wizard?.choice === 'serve' ? wizard?.winnerTeam : wizard?.winnerTeam != null && wizardPairing ? (wizard.winnerTeam === wizardPairing.team_a_id ? wizardPairing.team_b_id : wizardPairing.team_a_id) : null);
-  const wizardRecvTeam =
-    wizardServeTeam != null && wizardPairing
-      ? wizardServeTeam === wizardPairing.team_a_id
-        ? wizardPairing.team_b_id
-        : wizardPairing.team_a_id
-      : null;
+    (wizard?.choice === 'serve'
+      ? wizard?.winnerTeam
+      : wizard?.winnerTeam != null && wizardPairingForFinish
+        ? wizard.winnerTeam === wizardPairingForFinish.team_a_id
+          ? wizardPairingForFinish.team_b_id
+          : wizardPairingForFinish.team_a_id
+        : null);
 
   const finishWizard = async (firstReceiver: string) => {
     if (!wizard || !wizard.winnerTeam || !wizard.choice || !wizardServeTeam || !wizard.firstServer || !firstReceiver) return;
@@ -1321,6 +1473,9 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
         onToggleRef={() => setRefMode((r) => ({ ...r, 1: !r[1] }))}
         onStartMatch={startMatchAndWizard}
         onOpenWizard={openWizard}
+        wizard={wizard}
+        setWizard={setWizard}
+        finishWizard={finishWizard}
       />
       <CourtCard
         court={2}
@@ -1333,7 +1488,20 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
         onToggleRef={() => setRefMode((r) => ({ ...r, 2: !r[2] }))}
         onStartMatch={startMatchAndWizard}
         onOpenWizard={openWizard}
+        wizard={wizard}
+        setWizard={setWizard}
+        finishWizard={finishWizard}
       />
+
+      {/* Du phong: wizard dang mo nhung khong the san nao hien tran do
+          (vd tran vua ket thuc o dien thoai khac) — van hien wizard de
+          trong tai hoan tat hoac huy, tranh ket cung. */}
+      {wizard &&
+        ![findCourtMatch(state, 1)?.m.id, findCourtMatch(state, 2)?.m.id].includes(wizard.matchId) && (
+          <Card id="wizard-fallback-card">
+            <TossWizardInline state={state} wizard={wizard} setWizard={setWizard} finishWizard={finishWizard} />
+          </Card>
+        )}
 
       {/* Nhap diem day du — thu gon sau nut "Mo nhap diem" */}
       <Card>
@@ -1351,87 +1519,6 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
         )}
       </Card>
 
-      {/* Wizard tung xu 4 buoc (tung xu that ngoai san, ghi ket qua vao web) */}
-      {wizard && wizardMatch && wizardPairing && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="text-lg font-black text-[#2e1065]">Ghi kết quả tung xu</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              {wizardPairing.label} · {wizardPairing.id} · Trận {wizardMatch.match_no} — tung xu thật ngoài sân rồi ghi kết quả vào đây.
-            </p>
-            {wizard.step === 1 && (
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-bold">Bước 1/4 — Đội nào thắng tung xu?</p>
-                <div className="flex gap-2">
-                  {[wizardPairing.team_a_id, wizardPairing.team_b_id].map((tid) =>
-                    tid != null ? (
-                      <button
-                        key={tid}
-                        onClick={() => setWizard({ ...wizard, winnerTeam: tid, step: 2 })}
-                        className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white"
-                      >
-                        {tid === wizardPairing.team_a_id ? wizardPairing.team_a_name : wizardPairing.team_b_name}
-                      </button>
-                    ) : null,
-                  )}
-                </div>
-              </div>
-            )}
-            {wizard.step === 2 && (
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-bold">Bước 2/4 — Đội thắng chọn gì?</p>
-                <div className="flex gap-2">
-                  <button onClick={() => setWizard({ ...wizard, choice: 'serve', serveTeam: wizard.winnerTeam, step: 3 })} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
-                    Phát cầu trước
-                  </button>
-                  <button onClick={() => setWizard({ ...wizard, choice: 'court', serveTeam: wizard.winnerTeam === wizardPairing.team_a_id ? wizardPairing.team_b_id : wizardPairing.team_a_id, step: 3 })} className="flex-1 rounded-xl bg-violet-100 px-4 py-3 text-base font-black text-violet-700">
-                    Chọn sân
-                  </button>
-                </div>
-                <p className="mt-2 text-xs text-slate-500">Đội thua lấy phần còn lại (chọn sân thì đội thua phát cầu trước, và ngược lại).</p>
-              </div>
-            )}
-            {wizard.step === 3 && wizardServeTeam != null && (
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-bold">Bước 3/4 — Ai giao cầu đầu tiên?</p>
-                <div className="flex gap-2">
-                  {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardServeTeam).map((n) =>
-                    n ? (
-                      <button key={n} onClick={() => setWizard({ ...wizard, firstServer: n, step: 4 })} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
-                        {n}
-                      </button>
-                    ) : null,
-                  )}
-                </div>
-              </div>
-            )}
-            {wizard.step === 4 && wizardRecvTeam != null && (
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-bold">Bước 4/4 — Ai nhận cầu đầu tiên?</p>
-                <div className="flex gap-2">
-                  {pairMemberNames(state, wizardPairing, wizardMatch.match_no, wizardRecvTeam).map((n) =>
-                    n ? (
-                      <button key={n} onClick={() => finishWizard(n)} className="flex-1 rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white">
-                        {n}
-                      </button>
-                    ) : null,
-                  )}
-                </div>
-              </div>
-            )}
-            <div className="mt-4 flex gap-2">
-              {wizard.step > 1 && (
-                <button onClick={() => setWizard({ ...wizard, step: (wizard.step - 1) as 1 | 2 | 3 })} className="flex-1 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">
-                  Quay lại
-                </button>
-              )}
-              <button onClick={() => setWizard(null)} className="flex-1 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700">
-                Hủy
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
