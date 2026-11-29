@@ -2028,7 +2028,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">7. Giải thưởng</h3>
-            <p>Giải Nhất: Cúp + huy chương + phong bì dưới 1 tỷ — đội vô địch chung kết. Giải Nhì: Huy chương + phong bì dưới 500 triệu — đội thua chung kết. Giải Ba: Huy chương + phong bì dưới 200 triệu — 1 đội: trong 2 đội thua bán kết, đội nào có tổng điểm cao hơn trong trận bán kết của mình thì được Giải Ba (không đá tranh hạng 3; nếu bằng tổng điểm thì xét hiệu số trong trận bán kết đó, vẫn bằng thì đội thua Bán kết 1 được Giải Ba). Giải Khuyến khích: Huy chương + 10 cốc bia — 2 đội: đội thua bán kết còn lại và đội thua play-off. Từ play-off trở đi thua là bị loại.</p>
+            <p>Giải Nhất: Cúp + huy chương + phong bì dưới 1 tỷ — đội vô địch chung kết. Giải Nhì: Huy chương + phong bì dưới 500 triệu — đội thua chung kết. Giải Ba: Huy chương + phong bì dưới 200 triệu — 1 đội: trong 2 đội thua bán kết, xét theo thứ tự: (1) đội nào có tổng điểm cao hơn trong trận bán kết của mình thì được Giải Ba; (2) nếu bằng tổng điểm bán kết thì xét tổng điểm lũy kế từ vòng loại đến hết bán kết (chỉ cộng vòng nhánh + bán kết, không tính play-off vì có đội đánh play-off và có đội không đánh), đội nhiều điểm hơn thắng; (3) nếu vẫn bằng nhau thì xét hệ số phụ là hiệu số lũy kế (tổng điểm ghi − tổng điểm thua) vòng nhánh + bán kết (cũng không tính play-off); (4) nếu vẫn bằng nhau thì đội thua Bán kết 1 được Giải Ba (không đá tranh hạng 3). Giải Khuyến khích: Huy chương + 10 cốc bia — 2 đội: đội thua bán kết còn lại và đội thua play-off. Từ play-off trở đi thua là bị loại.</p>
           </section>
         </div>
       </Card>

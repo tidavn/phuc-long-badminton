@@ -252,6 +252,37 @@ function totalOf(p: PairingState | undefined, teamId: number | null): number | n
   if (teamId === p.team_b_id) return m4.score_b;
   return null;
 }
+// Tong diem luy ke cua 1 doi tu vong loai den het ban ket: cong tong diem
+// (tran 4 dang tong) cua doi do o moi luot VONG NHANH + BAN KET da danh
+// xong. KHONG tinh play-off (chi 1 trong 2 doi thua ban ket danh PO nen
+// tinh PO se thien vi) va khong tinh chung ket. Dung lam tieu chi 2 khi
+// 2 doi thua ban ket bang tong ban ket.
+function cumulativeTotal(state: FullState, teamId: number): number {
+  let sum = 0;
+  for (const p of state.pairings) {
+    if (p.stage !== 'branch' && p.stage !== 'semi') continue;
+    const t = totalOf(p, teamId);
+    if (t != null) sum += t;
+  }
+  return sum;
+}
+// He so phu: hieu so luy ke (tong ghi - tong thua) cua 1 doi tu vong loai
+// den het ban ket — cung chi tinh vong nhanh + ban ket, KHONG tinh
+// play-off (ly do nhu tren). Dung lam tieu chi 3 khi van bang tong luy ke.
+function cumulativeDiff(state: FullState, teamId: number): number {
+  let sum = 0;
+  for (const p of state.pairings) {
+    if (p.stage !== 'branch' && p.stage !== 'semi') continue;
+    if (!isDecided(p)) continue;
+    const own = totalOf(p, teamId);
+    if (own == null) continue;
+    const oppTeam = teamId === p.team_a_id ? p.team_b_id : p.team_a_id;
+    const opp = totalOf(p, oppTeam);
+    if (opp == null) continue;
+    sum += own - opp;
+  }
+  return sum;
+}
 export function computePrizes(state: FullState): Prizes {
   const byId = new Map(state.pairings.map((p) => [p.id, p]));
   const ck = byId.get('CK-01');
@@ -260,11 +291,15 @@ export function computePrizes(state: FullState): Prizes {
   const po = byId.get('PO-01');
   const champion = winnerOf(ck);
   const runnerUp = loserOf(ck);
-  // Giai Ba: so 2 doi thua ban ket theo TONG DIEM trong tran ban ket cua
-  // minh; cao hon duoc Ba, thap hon xuong Khuyen khich. Chi chot khi ca 2
-  // ban ket da xong. Bang tong: tiebreak bang hieu so (tong ghi - tong
-  // thua) trong tran ban ket do; van bang thi doi thua BK-01 duoc Ba
-  // (deterministic — tranh truong hop khong co doi nao duoc Ba).
+  // Giai Ba: so 2 doi thua ban ket theo thu tu: (1) TONG DIEM trong tran
+  // ban ket cua minh — cao hon duoc Ba, thap hon xuong Khuyen khich.
+  // (2) Bang tong ban ket thi xet TONG DIEM LUY KE tu vong loai den het
+  // ban ket (chi cong vong nhanh + ban ket, KHONG tinh play-off vi chi 1
+  // trong 2 doi danh PO), doi nhieu diem hon thang.
+  // (3) Van bang thi xet HE SO PHU = hieu so luy ke (tong ghi - tong thua)
+  // vong nhanh + ban ket (cung khong tinh play-off).
+  // (4) Van bang thi doi thua BK-01 duoc Ba (deterministic — tranh truong
+  // hop khong co doi nao duoc Ba). Chi chot khi ca 2 ban ket da xong.
   const lose1 = loserOf(bk1);
   const lose2 = loserOf(bk2);
   let third: PrizeWinner | null = null;
@@ -278,11 +313,18 @@ export function computePrizes(state: FullState): Prizes {
       first = lose2;
       second = lose1;
     } else if (t2 === t1) {
-      const d1 = t1 - (totalOf(bk1, bk1!.winner_team_id) ?? 0);
-      const d2 = t2 - (totalOf(bk2, bk2!.winner_team_id) ?? 0);
-      if (d2 > d1) {
+      const c1 = cumulativeTotal(state, lose1.teamId);
+      const c2 = cumulativeTotal(state, lose2.teamId);
+      if (c2 > c1) {
         first = lose2;
         second = lose1;
+      } else if (c2 === c1) {
+        const d1 = cumulativeDiff(state, lose1.teamId);
+        const d2 = cumulativeDiff(state, lose2.teamId);
+        if (d2 > d1) {
+          first = lose2;
+          second = lose1;
+        }
       }
     }
     third = first;
