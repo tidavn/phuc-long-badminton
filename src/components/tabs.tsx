@@ -1897,22 +1897,32 @@ export function BracketTab({ state }: TabProps) {
     if (branch === 'N1') return ['Bán kết 1', 'Bán kết 2', 'Play-off'][rank - 1] ?? '—';
     return ['Bán kết 2', 'Play-off'][rank - 1] ?? '—';
   };
-  const seedCard = (
-    <div className="fb-card">
-      <div className="fb-ct">
-        <span>Xếp hạng nhánh</span>
+  // Chu thich xep hang nhanh — dat RIENG phia tren so do (khong nam trong
+  // luoi bracket) de cac o dau thoang hon. Giai thich doi nao dung nhat/nhi/ba
+  // nhanh thi di tiep vong nao.
+  const seedLegend = (
+    <div className="mb-4 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
+      <p className="text-xs font-black uppercase tracking-widest text-[#5011a0]">Xếp hạng nhánh — đội nào đi tiếp vòng nào</p>
+      <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        <div>
+          <p className="text-xs font-bold text-slate-500">Nhánh 1 · vòng tròn</p>
+          {n1.map((r, i) => (
+            <p key={r.team_id} className="text-sm font-bold text-slate-700">
+              #{i + 1} {r.team_name} → {seedDest('N1', i + 1)}
+            </p>
+          ))}
+          {n1.length === 0 && <p className="text-sm text-slate-500">Chưa xếp nhánh.</p>}
+        </div>
+        <div>
+          <p className="text-xs font-bold text-slate-500">Nhánh 2 · 2 đội</p>
+          {n2.map((r, i) => (
+            <p key={r.team_id} className="text-sm font-bold text-slate-700">
+              #{i + 1} {r.team_name} → {seedDest('N2', i + 1)}
+            </p>
+          ))}
+          {n2.length === 0 && <p className="text-sm text-slate-500">Chưa xếp nhánh.</p>}
+        </div>
       </div>
-      {n1.map((r, i) => (
-        <div key={r.team_id} className="fb-seedrow">
-          #{i + 1} N1 {r.team_name} → {seedDest('N1', i + 1)}
-        </div>
-      ))}
-      {n2.map((r, i) => (
-        <div key={r.team_id} className="fb-seedrow">
-          #{i + 1} N2 {r.team_name} → {seedDest('N2', i + 1)}
-        </div>
-      ))}
-      {n1.length === 0 && n2.length === 0 && <div className="fb-seedrow text-slate-500">Chưa xếp nhánh.</div>}
     </div>
   );
   const champCard = (
@@ -1933,27 +1943,26 @@ export function BracketTab({ state }: TabProps) {
       )}
       <Card>
         <SectionTitle>Sơ đồ thi đấu</SectionTitle>
+        {seedLegend}
         <div className="bracket">
-          {/* Duong noi bracket: chi doan ngang + doan doc vuong goc. Khung 1400×1040, gian deu. */}
+          {/* Duong noi bracket 4 cot (khong con o Xep hang nhanh o giua):
+             nhanh -> truc dung -> Play-off / Ban ket / Chung ket. Khung 1400×1040. */}
           <svg className="bk-svg" viewBox="0 0 1400 1040" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <marker id="bkArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
                 <path d="M0 0 L10 5 L0 10 z" fill="#7c3aed" />
               </marker>
             </defs>
-            <path className="bk-line" d="M252 97 H280 M252 305 H280 M252 513 H280 M252 741 H280" />
-            <path className="bk-line" d="M280 97 V741" />
-            <path className="bk-line" d="M280 419 H308" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M518 419 H546" />
-            <path className="bk-line" d="M546 240 V598" />
-            <path className="bk-line" d="M546 419 H574" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M546 240 H812" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M546 598 H812" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M749 419 H775 V240 H812" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M1015 240 H1054 M1015 598 H1054" />
-            <path className="bk-line" d="M1054 240 V598" />
-            <path className="bk-line" d="M1054 419 H1092" markerEnd="url(#bkArrow)" />
-            <path className="bk-line" d="M1211 474 V519" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M280 97 H357 M280 305 H357 M280 513 H357 M280 741 H357" />
+            <path className="bk-line" d="M357 97 V741" />
+            <path className="bk-line" d="M357 419 H434" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M357 240 H798" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M357 598 H798" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M644 419 H721 V240 H798" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M1036 240 H1092 M1036 598 H1092" />
+            <path className="bk-line" d="M1092 240 V598" />
+            <path className="bk-line" d="M1092 419 H1148" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M1267 474 V519" markerEnd="url(#bkArrow)" />
           </svg>
           <div className="bk-lab bk-lab-n1">Nhánh 1 · 3 đội vòng tròn</div>
           <div className="bk-node bk-n1a">{byId.get('N1-01') && <FbCard p={byId.get('N1-01')!} />}</div>
@@ -1961,7 +1970,6 @@ export function BracketTab({ state }: TabProps) {
           <div className="bk-node bk-n1c">{byId.get('N1-03') && <FbCard p={byId.get('N1-03')!} />}</div>
           <div className="bk-lab bk-lab-n2">Nhánh 2 · 2 đội</div>
           <div className="bk-node bk-n2">{byId.get('N2-01') && <FbCard p={byId.get('N2-01')!} />}</div>
-          <div className="bk-node bk-seed">{seedCard}</div>
           <div className="bk-lab bk-lab-po">Play-off</div>
           <div className="bk-node bk-po">{byId.get('PO-01') && <FbCard p={byId.get('PO-01')!} />}</div>
           <div className="bk-lab bk-lab-bk">Bán kết</div>
