@@ -210,13 +210,13 @@ export default function Home() {
   return (
     <div className="min-h-full bg-[#f8f7fb]">
       <Fireworks burstKey={fireKey} />
-      <header className="sticky top-0 z-40 border-b border-violet-100 bg-white/95 backdrop-blur">
+      <header className="site-header sticky top-0 z-40">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-3 py-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="h-11 w-11 rounded-xl object-cover shadow-sm" />
+          <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="h-11 w-11 flex-none rounded-xl bg-white object-cover shadow-[0_0_0_2px_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.35)]" />
           <div className="min-w-0">
-            <p className="truncate text-base font-black leading-tight text-[#2e1065]">Phúc Long Badminton</p>
-            <p className="truncate text-xs text-slate-500">{TOURNAMENT.name}</p>
+            <p className="truncate text-base font-extrabold uppercase leading-tight tracking-wide text-white">Phúc Long Badminton</p>
+            <p className="truncate text-xs font-medium text-[#ddd0f7]">{TOURNAMENT.name}</p>
           </div>
           {state?.db_mode === 'memory' && (
             <span className="ml-auto shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">Bản chạy thử (chưa có database)</span>
@@ -231,8 +231,10 @@ export default function Home() {
                 key={t.id}
                 data-tab={t.id}
                 onClick={() => setTab(t.id)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold uppercase ${
-                  tab === t.id ? 'bg-[#5011a0] text-white shadow' : 'bg-violet-50 text-violet-700'
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold uppercase tracking-wide ${
+                  tab === t.id
+                    ? 'border-white bg-white text-[#43108a] shadow-[0_3px_10px_-4px_rgba(76,29,149,0.4)]'
+                    : 'border-white/25 bg-white/10 text-[#ece4fd]'
                 }`}
               >
                 {t.label}
@@ -260,7 +262,7 @@ export default function Home() {
         {tabProps && tab === 'rules' && <RulesTab />}
       </main>
 
-      <footer className="border-t border-violet-100 bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="site-footer py-4 text-center text-xs font-medium">
         Phúc Long Badminton · {TOURNAMENT.name} · {TOURNAMENT.dateLabel} {TOURNAMENT.startLabel} · Trọng tài chính {TOURNAMENT.referee}
       </footer>
 

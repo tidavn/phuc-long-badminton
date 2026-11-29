@@ -38,13 +38,18 @@ export function Card({ children, className = '' }: { children: React.ReactNode; 
 }
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-3 text-lg font-extrabold text-[#2e1065]">{children}</h2>;
+  return (
+    <h2 className="mb-3 text-xl font-extrabold uppercase leading-snug tracking-wide text-[#2a1a4e]">
+      <span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rotate-45 rounded-[0.12rem] bg-[#7c3aed] align-[0.08em]" />
+      {children}
+    </h2>
+  );
 }
 
 function StatusBadge({ status }: { status: MatchState['status'] }) {
   if (status === 'finished') return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Đã đấu xong</span>;
-  if (status === 'live') return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Đang đấu</span>;
-  return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Chưa đấu</span>;
+  if (status === 'live') return <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Đang đấu</span>;
+  return <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-bold text-violet-700">Chưa đấu</span>;
 }
 
 function ScoreLine({ m }: { m: MatchState }) {
@@ -119,95 +124,136 @@ function TieWinnerBanner({ p }: { p: PairingState }) {
   );
 }
 
-// The 1 doi duoc vinh danh (ten + 4 thanh vien, chi ten — khong tien to
-// vi tri A/B1/B2/Nu) trong muc Vinh danh.
-function HonoredTeam({ w, state }: { w: PrizeWinner; state: FullState }) {
-  const team = state.teams.find((t) => t.id === w.teamId);
-  const names = team ? POSITIONS.map((pos) => team.members.find((x) => x.position === pos)?.name).filter((n): n is string => !!n) : [];
+// Cup vang ve tay (nhu demo): logo Phuc Long khac giua than cup dang
+// medallion nho (~57% be ngang than cup), loi lung cung nhip voi cup.
+function TrophySvg() {
   return (
-    <div>
-      <p className="text-lg font-black leading-tight text-[#2e1065]">{w.teamName}</p>
-      {names.length > 0 && <p className="mt-1 text-sm font-semibold text-slate-600">{names.join(' · ')}</p>}
-    </div>
+    <svg className="trophy-svg trophy-float" viewBox="0 0 120 104" role="img" aria-label="Chiếc cúp vô địch">
+      <defs>
+        <linearGradient id="tgold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fef3c7" />
+          <stop offset=".45" stopColor="#fbbf24" />
+          <stop offset=".8" stopColor="#d97706" />
+          <stop offset="1" stopColor="#b45309" />
+        </linearGradient>
+      </defs>
+      <path d="M31 20 C13 20 11 45 33 48" fill="none" stroke="url(#tgold)" strokeWidth="6" strokeLinecap="round" />
+      <path d="M89 20 C107 20 109 45 87 48" fill="none" stroke="url(#tgold)" strokeWidth="6" strokeLinecap="round" />
+      <path d="M28 10 h64 v22 c0 18 -14 30 -32 30 c-18 0 -32 -12 -32 -30 z" fill="url(#tgold)" stroke="#92400e" strokeWidth="1.5" />
+      <rect x="53" y="62" width="14" height="12" fill="url(#tgold)" stroke="#92400e" strokeWidth="1.2" />
+      <rect x="43" y="74" width="34" height="6" rx="2" fill="url(#tgold)" stroke="#92400e" strokeWidth="1.2" />
+      <rect x="33" y="80" width="54" height="10" rx="3" fill="url(#tgold)" stroke="#92400e" strokeWidth="1.2" />
+      <rect x="27" y="90" width="66" height="9" rx="3" fill="#92400e" />
+      <rect x="45" y="92.5" width="30" height="4" rx="2" fill="#fde68a" opacity=".85" />
+    </svg>
   );
 }
 
 // Muc VINH DANH — CHI hien khi giai ket thuc han (CK-01 co doi thang),
 // o tren dau tien cua Tong quan va Xep hang. Kicker "PHUC LONG
-// BADMINTON" + dong ten giai, san khau tim dam, cup vang co logo o giua
-// + logo goc phai, bui Nhat/Nhi/dong Ba/Khuyen khich, phao hoa tu ban +
-// nut "Ban lai phao hoa". Ten thanh vien chi ten, khong tien to vi tri.
+// BADMINTON" + dong ten giai, san khau tim dam, cup vang SVG co logo o
+// giua + logo goc phai, buc Nhat/Nhi/dong Ba (2 doi Ba chung 1 cot) /
+// Khuyen khich, phao hoa tu ban + nut "Ban lai phao hoa". Ten thanh
+// vien chi ten, khong tien to vi tri.
 export function HonorsSection({ state }: { state: FullState }) {
   const prizes = computePrizes(state);
   const [burstKey, setBurstKey] = useState(1);
   if (!prizes.allDecided || !prizes.champion) return null;
-  const podium = (w: PrizeWinner | null, rank: '1' | '2' | '3', label: string, sub: string) => {
+  const memberNames = (w: PrizeWinner | null): string => {
+    if (!w) return '';
+    const team = state.teams.find((t) => t.id === w.teamId);
+    if (!team) return '';
+    return POSITIONS.map((pos) => team.members.find((x) => x.position === pos)?.name)
+      .filter((n): n is string => !!n)
+      .join(' · ');
+  };
+  const stepStyle = (rank: '1' | '2' | '3'): React.CSSProperties => {
+    if (rank === '1') return { height: '5.4rem', background: 'linear-gradient(180deg,#f59e0b,#b45309)', color: '#451a03', boxShadow: 'inset 0 2px 0 rgba(255,255,255,.45), inset 0 -8px 14px rgba(0,0,0,.25)' };
+    if (rank === '2') return { height: '3.7rem', background: 'linear-gradient(180deg,#d1d5db,#6b7280)', color: '#111827', boxShadow: 'inset 0 2px 0 rgba(255,255,255,.6), inset 0 -8px 14px rgba(0,0,0,.25)' };
+    return { height: '2.7rem', background: 'linear-gradient(180deg,#d97706,#92400e)', color: '#fff7ed', boxShadow: 'inset 0 2px 0 rgba(255,255,255,.35), inset 0 -8px 14px rgba(0,0,0,.3)' };
+  };
+  const pod = (w: PrizeWinner | null, rank: '1' | '2', label: string, delay: string) => {
     if (!w) return null;
-    const height = rank === '1' ? 'min-h-[150px]' : rank === '2' ? 'min-h-[120px]' : 'min-h-[105px]';
-    const accent =
-      rank === '1'
-        ? 'border-amber-300 bg-gradient-to-b from-amber-300/90 via-amber-200/80 to-amber-100/70 text-amber-900'
-        : rank === '2'
-          ? 'border-slate-300 bg-gradient-to-b from-slate-200/90 via-slate-100/80 to-slate-50/70 text-slate-800'
-          : 'border-orange-300 bg-gradient-to-b from-orange-300/80 via-orange-200/70 to-orange-100/60 text-orange-900';
-    const medal = rank === '1' ? '🥇' : rank === '2' ? '🥈' : '🥉';
     return (
-      <div className={`flex flex-col items-center rounded-t-2xl border-2 border-b-0 ${accent} px-2 pb-3 pt-4 ${height}`}>
-        <p className="text-2xl">{medal}</p>
-        <p className="mt-1 text-sm font-black uppercase tracking-wide">{label}</p>
-        <p className="text-xs opacity-80">{sub}</p>
-        <div className="mt-2 text-center">
-          <HonoredTeam w={w} state={state} />
+      <div className="honor-in flex min-w-0 flex-col items-center" style={{ animationDelay: delay }}>
+        <p className={`text-xs font-black uppercase tracking-[0.18em] ${rank === '1' ? 'text-[#fbbf24]' : 'text-[#d6c9fa]'}`}>{label}</p>
+        <p
+          className={`mt-1 text-center font-black leading-tight ${
+            rank === '1'
+              ? 'bg-gradient-to-b from-[#fff7d6] via-[#fcd34d] to-[#d97706] bg-clip-text text-[1.75rem] text-transparent'
+              : 'text-xl text-white'
+          }`}
+        >
+          {w.teamName}
+        </p>
+        <p className="mb-2 mt-1 text-center text-[0.8125rem] font-medium leading-relaxed text-[#cfc2f5]">{memberNames(w)}</p>
+        <div className="flex w-full items-start justify-center rounded-t-[0.65rem] pt-1 text-[1.75rem] font-black leading-tight" style={stepStyle(rank)}>
+          {rank}
         </div>
       </div>
     );
   };
+  const third: PrizeWinner[] = [prizes.third.bk1, prizes.third.bk2].filter((w): w is PrizeWinner => w != null);
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#2e1065] via-[#4c1d95] to-[#6d28d9] p-5 text-white shadow-lg">
+    <div className="relative overflow-hidden rounded-3xl border border-amber-500/40 bg-[radial-gradient(130%_95%_at_50%_-10%,#8b5cf6_0%,#6d28d9_48%,#4c1d95_100%)] p-5 text-white shadow-[0_12px_28px_-10px_rgba(76,29,149,0.35)]">
       <Fireworks burstKey={burstKey} />
       {/* Logo goc phai tren cua bang vinh danh */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="absolute right-4 top-4 h-12 w-12 rounded-2xl object-cover shadow-lg ring-2 ring-amber-300/70" />
-      <p className="text-center text-xs font-black uppercase tracking-[0.3em] text-amber-300">Phúc Long Badminton</p>
-      <h2 className="mt-1 text-center text-3xl font-black uppercase tracking-wide text-white">Vinh danh</h2>
-      <p className="mt-1 text-center text-sm font-semibold text-violet-200">Giải nội bộ Phúc Long Badminton lần 2 năm 2026</p>
-      {/* Cup vang — logo o giua cup */}
-      <div className="relative mx-auto mt-5 flex h-28 w-28 items-center justify-center">
-        <span className="absolute inset-0 animate-spin rounded-full border-2 border-dashed border-amber-300/60 [animation-duration:12s]" aria-hidden="true" />
-        <span className="absolute inset-2 rounded-full bg-amber-400/20 blur-md" aria-hidden="true" />
-        <span className="relative text-7xl" role="img" aria-label="Cúp vô địch">🏆</span>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={LOGO_DATA_URI}
-          alt="Logo giải"
-          className="absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-amber-600 object-cover shadow ring-1 ring-amber-300"
-        />
-      </div>
-      {/* Buc: Nhat giua cao nhat, Nhi trai, dong Ba phai */}
-      <div className="mt-6 grid grid-cols-3 items-end gap-2">
-        {podium(prizes.runnerUp, '2', 'Giải Nhì', 'Đội thua chung kết')}
-        {podium(prizes.champion, '1', 'Vô địch', 'Đội vô địch chung kết')}
-        <div className="flex flex-col gap-2">
-          {podium(prizes.third.bk1, '3', 'Giải Ba', 'Đội thua bán kết 1')}
-          {podium(prizes.third.bk2, '3', 'Giải Ba', 'Đội thua bán kết 2')}
+      <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="absolute right-4 top-4 z-[2] h-[3.25rem] w-[3.25rem] rounded-[0.65rem] bg-white object-cover shadow-[0_0_0_2px_rgba(252,211,77,0.55),0_8px_18px_-6px_rgba(0,0,0,0.4)] sm:h-[4.5rem] sm:w-[4.5rem] sm:rounded-[0.9rem]" />
+      <div className="relative z-[2] px-1 pb-1 pt-2 text-center">
+        <p className="text-xs font-black uppercase tracking-[0.28em] text-amber-300">Phúc Long Badminton</p>
+        <h2 className="mt-1 text-center text-[2.25rem] font-black uppercase leading-none tracking-wide text-white [text-shadow:0_2px_0_rgba(0,0,0,0.18),0_10px_30px_rgba(251,191,36,0.3)] sm:text-5xl">Vinh danh</h2>
+        <p className="mt-2 text-center text-base font-semibold text-[#e6dcfb]">Giải nội bộ Phúc Long Badminton lần 2 năm 2026</p>
+        {/* Cup vang + logo giua than cup */}
+        <div className="relative mx-auto mt-1 flex h-[168px] w-[168px] items-center justify-center">
+          <div className="trophy-rays" aria-hidden="true" />
+          <span className="trophy-pop relative flex items-center justify-center">
+            <TrophySvg />
+          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <span className="trophy-float absolute left-1/2 top-[41%] z-[2] flex h-[2.15rem] w-[2.15rem] -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-[#b45309] bg-white shadow-[0_3px_8px_rgba(69,26,3,0.4),inset_0_0_0_2px_#fff,inset_0_0_0_3.5px_rgba(251,191,36,0.6)]">
+            <img src={LOGO_DATA_URI} alt="Logo giải" className="h-[84%] w-[84%] object-contain" />
+          </span>
         </div>
-      </div>
-      {/* Khuyen khich: dai rieng duoi buc */}
-      {prizes.fifth && (
-        <div className="mt-3 rounded-2xl border border-amber-300/60 bg-white/95 p-3 text-center shadow">
-          <p className="text-xs font-black uppercase tracking-widest text-amber-700">🎖️ Giải Khuyến khích · Hạng 5</p>
-          <div className="mt-1">
-            <HonoredTeam w={prizes.fifth} state={state} />
+        {/* Buc: Nhi trai, Nhat giua cao nhat, dong Ba phai (2 doi chung 1 cot) */}
+        <div className="mt-4 grid grid-cols-[1fr_1.25fr_1fr] items-end gap-2">
+          {pod(prizes.runnerUp, '2', 'Giải Nhì', '.35s')}
+          {pod(prizes.champion, '1', 'Giải Nhất · Vô địch', '.15s')}
+          <div className="honor-in flex min-w-0 flex-col items-center" style={{ animationDelay: '.55s' }}>
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#d6c9fa]">Giải Ba</p>
+            {third.length > 0 ? (
+              third.map((w, i) => (
+                <div key={w.teamId} className="w-full text-center">
+                  {i > 0 && <div className="mx-auto my-1 w-[55%] border-t border-dashed border-[#cfc2f5]/45" />}
+                  <p className="mt-1 text-center text-lg font-black leading-tight text-white">{w.teamName}</p>
+                  <p className="text-center text-[0.8125rem] font-medium leading-relaxed text-[#cfc2f5]">{memberNames(w)}</p>
+                </div>
+              ))
+            ) : (
+              <p className="mt-1 text-center text-lg font-black leading-tight text-white">—</p>
+            )}
+            <div className="mt-2 flex w-full items-start justify-center rounded-t-[0.65rem] pt-1 text-[1.75rem] font-black leading-tight" style={stepStyle('3')}>
+              3
+            </div>
           </div>
         </div>
-      )}
-      <div className="mt-4 text-center">
-        <button
-          onClick={() => setBurstKey((k) => k + 1)}
-          className="rounded-full bg-amber-400 px-5 py-2 text-sm font-black text-[#2e1065] shadow hover:bg-amber-300"
-        >
-          🎆 Bắn lại pháo hoa
-        </button>
+        {/* Khuyen khich: dai rieng duoi buc */}
+        {prizes.fifth && (
+          <div className="honor-in mt-4 flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 rounded-[0.8rem] border border-amber-400/40 bg-white/[0.07] px-3 py-2" style={{ animationDelay: '.75s' }}>
+            <span className="text-xs font-black uppercase tracking-[0.16em] text-amber-300">Giải Khuyến khích</span>
+            <b className="text-base font-black">{prizes.fifth.teamName}</b>
+            <span className="text-[0.8125rem] font-medium text-[#cfc2f5]">{memberNames(prizes.fifth)}</span>
+          </div>
+        )}
+        <div className="mt-4 text-center">
+          <button
+            onClick={() => setBurstKey((k) => k + 1)}
+            className="honor-in rounded-full border border-amber-300/65 bg-amber-400/10 px-5 py-2 text-sm font-black text-amber-200"
+            style={{ animationDelay: '.9s' }}
+          >
+            🎆 Bắn lại pháo hoa
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -230,27 +276,27 @@ export function OverviewTab({ state }: TabProps) {
   return (
     <div className="space-y-4">
       <HonorsSection state={state} />
-      <Card className="border-violet-200 bg-gradient-to-b from-violet-50 to-white">
+      <Card className="hero-card border-0">
         <div className="flex items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow" />
+          <img src={LOGO_DATA_URI} alt="Logo Phúc Long Badminton" className="h-20 w-20 shrink-0 rounded-2xl bg-white object-cover shadow-[0_0_0_2px_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.35)]" />
           <div>
-            <h1 className="text-2xl font-black leading-tight text-[#2e1065]">{CLUB.name}</h1>
-            <p className="text-sm font-semibold text-violet-700">{CLUB.since}</p>
-            <p className="text-sm text-slate-600">{CLUB.system}</p>
-            <a href={CLUB.youtube} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-semibold text-red-600 underline">
+            <h1 className="text-2xl font-extrabold uppercase leading-tight text-white">{CLUB.name}</h1>
+            <p className="text-sm font-medium text-[#ddd0f7]">{CLUB.since} · {CLUB.system}</p>
+            <a href={CLUB.youtube} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-bold text-[#d8b4fe] underline">
               YouTube: {CLUB.youtube.replace('https://www.youtube.com/', '')}
             </a>
           </div>
         </div>
-        <div className="mt-4">
-          <p className="mb-2 text-sm font-bold text-[#2e1065]">Các cơ sở</p>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-            {CLUB.branches.map((b, i) => (
-              <li key={i}>{b}</li>
-            ))}
-          </ol>
-        </div>
+        <h3 className="mt-3 text-base font-bold uppercase tracking-wide text-white">5 cơ sở</h3>
+        <ul className="mt-1 space-y-1 text-base leading-relaxed">
+          {CLUB.branches.map((b, i) => (
+            <li key={i}>
+              <span className="font-extrabold text-[#c4b5fd]">• </span>
+              {b}
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <Card>
@@ -270,25 +316,41 @@ export function OverviewTab({ state }: TabProps) {
         <SectionTitle>Giải đấu đang tổ chức</SectionTitle>
         <p className="text-base font-bold text-[#2e1065]">{TOURNAMENT.name}</p>
         <p className="mt-1 text-sm text-slate-700">Thể thức: {TOURNAMENT.format}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.teams} đội</p><p className="text-slate-600">{TOURNAMENT.totalPlayers} vận động viên</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.pairings} lượt đấu</p><p className="text-slate-600">{TOURNAMENT.totalMatches} trận · {TOURNAMENT.courts} sân</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{TOURNAMENT.dateLabel}</p><p className="text-slate-600">Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Bốc thăm: {drawn}/15 lượt</p><p className="text-slate-600">{state.draw_status.done ? 'Đã bốc xong' : 'Chưa bốc xong'}</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">Đã đấu: {finished}/{TOURNAMENT.totalMatches} trận</p><p className="text-slate-600">Dự kiến kết thúc {TOURNAMENT.expectedFinish}</p></div>
-          <div className="rounded-xl bg-violet-50 p-3"><p className="font-bold text-[#2e1065]">{state.teams.length} đội · {state.players.length} VĐV</p><p className="text-slate-600">Nhánh 1: 3 đội · Nhánh 2: 2 đội</p></div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
+            <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{TOURNAMENT.teams} đội</p>
+            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">{TOURNAMENT.totalPlayers} vận động viên</p>
+          </div>
+          <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
+            <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{TOURNAMENT.pairings} lượt đấu</p>
+            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">{TOURNAMENT.totalMatches} trận · {TOURNAMENT.courts} sân</p>
+          </div>
+          <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
+            <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{TOURNAMENT.dateLabel.split(', ')[1]}</p>
+            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">Thứ bảy · Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p>
+          </div>
+          <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
+            <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{finished}/{TOURNAMENT.totalMatches}</p>
+            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">Đã đấu (trận) · Bốc thăm: {drawn}/15 lượt{state.draw_status.done ? ' — Đã bốc xong' : ''} · Dự kiến kết thúc {TOURNAMENT.expectedFinish}</p>
+          </div>
         </div>
       </Card>
 
       <Card>
         <SectionTitle>Giải thưởng</SectionTitle>
-        <div className="space-y-2 text-sm">
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"><span className="text-lg">🏆</span><span><b>Giải Nhất</b> — Cúp + huy chương + phong bì dưới 1 tỷ</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥈</span><span><b>Giải Nhì</b> — Huy chương + phong bì dưới 500 triệu</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🥉</span><span><b>Đồng Giải Ba</b> — Huy chương + phong bì dưới 200 triệu</span></div>
-          <div className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2"><span className="text-lg">🎖️</span><span><b>Giải Khuyến khích</b> — Huy chương + 10 cốc bia</span></div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {[
+            ['Giải Nhất', 'Cúp + huy chương + phong bì dưới 1 tỷ'],
+            ['Giải Nhì', 'Huy chương + phong bì dưới 500 triệu'],
+            ['Đồng Giải Ba', 'Huy chương + phong bì dưới 200 triệu'],
+            ['Giải Khuyến khích', 'Huy chương + 10 cốc bia'],
+          ].map(([name, detail]) => (
+            <div key={name} className="rounded-xl bg-violet-50 px-3 py-2">
+              <p className="text-base font-extrabold text-[#2a1a4e]">{name}</p>
+              <p className="mt-0.5 text-sm text-slate-500">{detail}</p>
+            </div>
+          ))}
         </div>
-        <p className="mt-2 text-xs text-slate-500">Từ play-off trở đi thua là bị loại. Đồng giải Ba: 2 đội thua bán kết, không đá tranh hạng 3.</p>
       </Card>
     </div>
   );
@@ -418,7 +480,7 @@ export function RosterTab({ state, act, confirm, notify }: TabProps) {
         return (
           <Card key={pos}>
             <div className="mb-2 flex items-center gap-2">
-              <h3 className="font-extrabold text-[#2e1065]">Vị trí {POSITION_LABEL[pos]}</h3>
+              <h3 className="font-extrabold uppercase tracking-wide text-[#2e1065]">Vị trí {POSITION_LABEL[pos]}</h3>
               <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${officials >= 5 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                 {officials}/5 chính thức
               </span>
@@ -499,7 +561,10 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
       {/* Nhap doi & VDV — thu gon sau nut "Mo sua doi & VDV" */}
       <Card>
         <button onClick={() => setShowRoster(!showRoster)} className="flex w-full items-center justify-between text-left">
-          <span className="text-lg font-extrabold text-[#2e1065]">Nhập đội &amp; vận động viên</span>
+          <span className="text-xl font-extrabold uppercase leading-snug tracking-wide text-[#2a1a4e]">
+            <span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rotate-45 rounded-[0.12rem] bg-[#7c3aed] align-[0.08em]" />
+            Nhập đội &amp; vận động viên
+          </span>
           <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{showRoster ? 'Đóng ▲' : 'Mở sửa đội & VĐV ▾'}</span>
         </button>
         {showRoster && (
@@ -525,7 +590,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
               {currentWoman ? <> — <b>{currentWoman.name}</b> (Đội {ds.turn}) bốc</> : null}
             </p>
             <button onClick={doDraw} disabled={busy} className="mt-2 w-full rounded-xl bg-[#5011a0] px-4 py-3 text-base font-black text-white disabled:opacity-50 sm:w-auto">
-              Bốc thăm lượt này
+              Bốc thăm lượt {state.draw_events.length + 1}/15
             </button>
           </div>
         )}
@@ -726,16 +791,16 @@ const BRANCH_GRID: [string, { tie: string; no: number } | null, { tie: string; n
 ];
 
 function GridCell({ cell }: { cell: { tie: string; no: number } | null }) {
-  if (!cell) return <td className="text-slate-400">Chờ đội chung</td>;
+  if (!cell) return <td className="bg-violet-50 italic text-slate-500">Chờ đội chung</td>;
   return (
     <td className="font-semibold">
       {cell.tie} · Trận {cell.no}
-      <span className="block text-xs font-semibold text-slate-500">{matchContentLabel(cell.no)}</span>
+      <span className="block text-xs font-bold text-[#5011a0]">{matchContentLabel(cell.no)}</span>
     </td>
   );
 }
 
-export function ScheduleTab({ state }: TabProps) {
+export function ScheduleTab({ state, now }: TabProps) {
   // Lich chi co sau khi boc tham xong 15/15 VA da chia nhanh (3 doi N1,
   // 2 doi N2) — truoc do chi bao trang thai, khong hien lich voi doi
   // chua xac dinh (logic o buildFlatSchedule).
@@ -772,15 +837,15 @@ export function ScheduleTab({ state }: TabProps) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[420px] text-sm">
             <thead>
-              <tr className="text-left text-slate-500">
-                <th className="py-1">Giờ</th>
-                <th>Sân 1 · Nhánh 1</th>
-                <th>Sân 2 · Nhánh 2 → phụ Nhánh 1</th>
+              <tr className="border-b-2 border-violet-100 bg-violet-50 text-left text-xs font-bold uppercase tracking-wide text-[#2a1a4e]">
+                <th className="py-2 pr-2">Giờ</th>
+                <th className="py-2 pr-2">Sân 1 · Nhánh 1</th>
+                <th className="py-2">Sân 2 · Nhánh 2 → phụ Nhánh 1</th>
               </tr>
             </thead>
             <tbody>
               {BRANCH_GRID.map(([time, c1, c2]) => (
-                <tr key={time} className="border-t border-violet-50">
+                <tr key={time} className="border-t border-violet-100">
                   <td className="py-1.5 font-black text-[#2e1065]">{time}</td>
                   <GridCell cell={c1} />
                   <GridCell cell={c2} />
@@ -789,6 +854,7 @@ export function ScheduleTab({ state }: TabProps) {
             </tbody>
           </table>
         </div>
+        <p className="mt-3 text-sm">Nội dung từng trận trong mỗi lượt: Trận 1 — {matchContentLabel(1)} · Trận 2 — {matchContentLabel(2)} · Trận 3 — {matchContentLabel(3)} · Trận 4 — {matchContentLabel(4)}.</p>
         <p className="mt-2 text-xs text-slate-500">Lịch bắt đầu từ Lượt 1 lúc 08:30; mỗi lượt đánh lần lượt Trận 1 → Trận 2 → Trận 3 → Trận 4. Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2. Nhánh 2 chỉ có 1 lượt nên xong lúc 09:30 — từ đó Sân 2 phụ đánh Nhánh 1 luôn (nhận Lượt 3, đan xen với Lượt 2 ở Sân 1) để 2 sân chạy liên tục, không trống sân cho đến chung kết. Chỉ có 4 ô “Chờ đội chung”: lúc đó đội chung của 2 lượt Nhánh 1 đang bận đấu ở sân bên, không thể có mặt ở 2 sân cùng lúc.</p>
         <p className="mt-2 text-xs text-slate-500">Không nghỉ trưa — vòng nhánh xong là đánh tiếp luôn. Play-off PO-01: Trận 1 + Trận 2 lúc 11:15 (2 sân), Trận 3 lúc 11:45, Trận 4 lúc 12:10 (kết thúc 12:25). Bán kết: BK-02 Trận 1 + 2 lúc 12:30 · BK-01 Trận 1 + 2 lúc 12:50 · BK-02 Trận 3 lúc 13:10 · BK-01 Trận 3 lúc 13:30 · cả 2 Trận 4 lúc 13:55 (kết thúc 14:10). Chung kết CK-01: Trận 1 + Trận 2 lúc 14:25 · Trận 3 lúc 14:55 · Trận 4 lúc 15:20 (kết thúc 15:35).</p>
       </Card>
@@ -808,7 +874,10 @@ export function ScheduleTab({ state }: TabProps) {
                 <span className="flex-1">{m.pair_a ?? '—'} vs {m.pair_b ?? '—'}</span>
                 <ScoreLine m={m} />
                 {m.match_no === 4 && m.score_a != null && m.score_b != null && (
-                  <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">Tổng {m.score_a}–{m.score_b}</span>
+                  <span className="rounded-full bg-[#2a1a4e] px-2 py-0.5 text-xs font-black text-white">Tổng {m.score_a}–{m.score_b}</span>
+                )}
+                {m.status === 'live' && m.started_at && (
+                  <span className="text-base font-black text-red-600">{fmtClock(Math.max(0, Math.floor((now - new Date(m.started_at).getTime()) / 1000)))}</span>
                 )}
                 <span className="text-slate-500">
                   – {fmtTimeVN(m.projected_end)}
@@ -878,7 +947,14 @@ function PairNames({ state, p, m, side }: { state: FullState; p: PairingState; m
     if (!n) return null;
     const isServer = m.server_name === n;
     return (
-      <span key={n} className={isServer ? 'font-black text-[#2e1065] underline decoration-amber-500 decoration-2 underline-offset-2' : ''}>
+      <span
+        key={n}
+        className={
+          isServer
+            ? 'rounded-md border-2 border-yellow-500 bg-yellow-300 px-1.5 py-0 font-black text-yellow-950'
+            : ''
+        }
+      >
         {n}
       </span>
     );
@@ -929,6 +1005,7 @@ function CourtCard({
   const found = findCourtMatch(state, court);
   const [inA, setInA] = useState('');
   const [inB, setInB] = useState('');
+  const [showHist, setShowHist] = useState(false);
   if (!found) {
     return (
       <Card>
@@ -940,6 +1017,24 @@ function CourtCard({
   const { p, m, upcoming } = found;
   const elapsed = m.status === 'live' && m.started_at ? Math.floor((now - new Date(m.started_at).getTime()) / 1000) : null;
   const ready = predecessorsDone(p, m);
+  // Lich su cac tran truoc trong cung luot (de trong tai xem lai nhanh).
+  const hist = p.matches
+    .filter((x) => x.match_no < m.match_no && x.status === 'finished' && x.score_a != null && x.score_b != null)
+    .map((x) => ({ no: x.match_no, a: x.score_a as number, b: x.score_b as number }));
+  // Tran 4: ghi chu cham 80 (nhu demo) — doi nao cham 80 truoc thi khoa,
+  // chua ai cham thi hien so diem con thieu cua moi doi.
+  const m4Note =
+    m.match_no === 4 && m.score_a != null && m.score_b != null
+      ? (() => {
+          const winnerTotal = p.winner_team_id === p.team_a_id ? m.score_a : p.winner_team_id === p.team_b_id ? m.score_b : null;
+          const winnerName = p.winner_team_id === p.team_a_id ? p.team_a_name : p.winner_team_id === p.team_b_id ? p.team_b_name : null;
+          if (winnerTotal != null && winnerTotal >= 80 && winnerName) return `${winnerName} đã chạm 80 trước`;
+          return `Cần chạm 80: ${p.team_a_name ?? '—'} còn ${Math.max(0, 80 - m.score_a)} · ${p.team_b_name ?? '—'} còn ${Math.max(0, 80 - m.score_b)}`;
+        })()
+      : null;
+  const tossServeName = m.toss ? (m.toss.serveTeam === p.team_a_id ? p.team_a_name : p.team_b_name) : null;
+  const tossRecvName = m.toss ? (m.toss.serveTeam === p.team_a_id ? p.team_b_name : p.team_a_name) : null;
+  const tossOtherId = m.toss ? (m.toss.winnerTeam === p.team_a_id ? p.team_b_id : p.team_a_id) : null;
   const saveManual = async () => {
     const a = Number(inA);
     const b = Number(inB);
@@ -967,6 +1062,22 @@ function CourtCard({
         </span>
       </div>
       {upcoming && <p className="mt-1 text-xs font-bold text-violet-600">Sắp đấu {ready ? '' : '· chờ trận trước kết thúc'}</p>}
+      {hist.length > 0 && (
+        <div className="mt-2">
+          <button onClick={() => setShowHist((v) => !v)} className="rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-700">
+            {showHist ? 'Ẩn lịch sử ▲' : 'Xem lại'}
+          </button>
+          {showHist && (
+            <div className="mt-2 space-y-1 rounded-xl bg-violet-50 px-3 py-2 text-sm text-slate-600">
+              {hist.map((h) => (
+                <p key={h.no}>
+                  Trận {h.no}: {p.team_a_name ?? '—'} {h.a}–{h.b} {p.team_b_name ?? '—'}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <p className="mt-2 text-sm font-bold">
         {p.team_a_name ?? 'Chưa xếp đội'} <span className="text-slate-400">vs</span> {p.team_b_name ?? 'Chưa xếp đội'}
       </p>
@@ -984,15 +1095,18 @@ function CourtCard({
         <span className="text-3xl font-black text-[#2e1065]">
           <ScoreLine m={m} />
         </span>
-        {m.match_no === 4 && m.score_a != null && m.score_b != null && (
-          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">Tổng {m.score_a}–{m.score_b}</span>
-        )}
         {m.status === 'finished' && <span className="text-xs font-bold text-emerald-700">Đã đấu xong</span>}
       </div>
+      {m.match_no === 4 && m.score_a != null && m.score_b != null && m4Note && (
+        <p className="mt-1 text-center text-sm font-extrabold text-[#2a1a4e]">
+          Tổng {m.score_a}–{m.score_b} · {m4Note}
+        </p>
+      )}
       {/* Tung xu: 1 dong tom tat + nut "Sua lai"; chua ghi thi hien goi y. */}
       {m.toss ? (
         <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm">
-          <span className="font-bold text-[#2e1065]">Tung xu:</span> Đội {m.toss.winnerTeam} thắng, {m.toss.choice === 'serve' ? 'phát cầu trước' : 'chọn sân'} · Giao: <b>{m.toss.firstServer}</b> · Nhận: <b>{m.toss.firstReceiver}</b>
+          <span className="font-bold text-[#2e1065]">Tung xu:</span> Đội {m.toss.winnerTeam} thắng tung xu · {m.toss.choice === 'serve' ? 'chọn phát cầu trước' : 'chọn sân'} · Giao đầu: <b>{m.toss.firstServer}</b> ({tossServeName}) · Nhận đầu: <b>{m.toss.firstReceiver}</b> ({tossRecvName})
+          {m.toss.choice === 'serve' ? ` · Đội ${tossOtherId} chọn sân` : ` · ${tossServeName} phát cầu trước`}
           <button onClick={() => onOpenWizard(m, p)} className="ml-2 font-bold text-violet-700 underline">Sửa lại</button>
         </p>
       ) : (
@@ -1165,7 +1279,10 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
       {/* Nhap diem day du — thu gon sau nut "Mo nhap diem" */}
       <Card>
         <button onClick={() => setShowEntry(!showEntry)} className="flex w-full items-center justify-between text-left">
-          <span className="text-lg font-extrabold text-[#2e1065]">Nhập điểm (đầy đủ 8 lượt đấu)</span>
+          <span className="text-xl font-extrabold uppercase leading-snug tracking-wide text-[#2a1a4e]">
+            <span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rotate-45 rounded-[0.12rem] bg-[#7c3aed] align-[0.08em]" />
+            Nhập điểm (đầy đủ 8 lượt đấu)
+          </span>
           <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{showEntry ? 'Đóng ▲' : 'Mở nhập điểm ▾'}</span>
         </button>
         {showEntry && (
@@ -1287,6 +1404,11 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
     setEndT(toLocalInput(m.ended_at));
   }, [m.own_a, m.own_b, m.started_at, m.ended_at]);
   const elapsed = m.status === 'live' && m.started_at ? Math.floor((now - new Date(m.started_at).getTime()) / 1000) : null;
+  // Nhan tran nhu demo: "Trận 1 (B1+B2)" … "Trận 4 (A+B2) · Đua 80".
+  const md = MATCH_DEFS.find((x) => x.no === m.match_no);
+  const compLabel = md
+    ? `Trận ${md.no} (${POSITION_LABEL[md.pair[0]]}+${POSITION_LABEL[md.pair[1]]})${md.no === 4 ? ' · Đua 80' : ''}`
+    : `Trận ${m.match_no}`;
   const saveScore = async () => {
     if (inA === '' && inB === '') {
       confirm('Xóa trắng điểm trận này?', 'Trận sẽ về trạng thái chưa đấu, không điểm, không giờ.', async () => {
@@ -1318,13 +1440,16 @@ function MatchScorer({ m, p, act, confirm, notify, now }: { m: MatchState; p: Pa
   return (
     <div className="rounded-xl border border-violet-100 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-bold text-[#2e1065]">Trận {m.match_no} · Sân {m.court}</span>
+        <span className="font-bold text-[#2e1065]">{compLabel} · Sân {m.court}</span>
         <StatusBadge status={m.status} />
         <span className="ml-auto text-sm font-semibold text-slate-600">
           {m.status === 'live' && elapsed != null ? `Đồng hồ: ${fmtClock(elapsed)}` : m.duration_seconds != null ? `Thời lượng: ${fmtClock(m.duration_seconds)}` : `Dự kiến ${fmtTimeVN(m.projected_start)}`}
         </span>
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
+      {m.match_no === 4 && !predecessorsDone(p, m) && (
+        <p className="text-xs text-slate-500">Bấm điểm trận 4 chỉ mở khi 3 trận đầu đã kết thúc — nhập điểm tay được ngay, không cần chờ.</p>
+      )}
       {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng lượt.</p>}
       <div className="mt-2 flex items-center gap-2">
         <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white">+1</button>
@@ -1435,39 +1560,55 @@ export function StandingsTab({ state }: TabProps) {
     { id: 'N1', label: 'Nhánh 1' },
     { id: 'N2', label: 'Nhánh 2' },
   ];
-  // Doi vao vong nao sau vong nhanh (theo hang trong nhanh).
+  // Doi vao vong nao sau vong nhanh (theo hang trong nhanh) — nhu demo.
   const dest = (branch: 'N1' | 'N2', rank: number): string => {
-    if (branch === 'N1') return rank === 1 ? 'Bán kết 1' : rank === 2 ? 'Bán kết 2' : 'Play-off';
-    return rank === 1 ? 'Bán kết 2' : 'Play-off';
+    if (branch === 'N1') return ['Bán kết 1 · BK-01', 'Bán kết 2 · BK-02', 'Play-off · PO-01'][rank - 1] ?? '—';
+    return ['Bán kết 2 · BK-02', 'Play-off · PO-01'][rank - 1] ?? '—';
   };
-  const standingTable = (rows: { team_id: number; team_name: string; played: number; won: number; lost: number; points_for: number; points_against: number; diff: number }[], branch?: 'N1' | 'N2') => (
+  // Dong thanh vien duoi ten doi (nhu demo): "A Khánh Toàn · B1 … · Nữ …".
+  const teamMembersLine = (teamId: number): string => {
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team) return '';
+    return POSITIONS.map((pos) => {
+      const m = team.members.find((x) => x.position === pos);
+      return `${POSITION_LABEL[pos]} ${m?.name ?? '—'}`;
+    }).join(' · ');
+  };
+  const standingTable = (rows: { team_id: number; team_name: string; played: number; won: number; lost: number; points_for: number; points_against: number; diff: number }[], branch?: 'N1' | 'N2', branchDone?: boolean) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-sm">
         <thead>
-          <tr className="text-left text-slate-500">
-            <th className="py-1">Hạng</th>
-            <th>Đội</th>
-            <th className="text-center">Đấu</th>
-            <th className="text-center">Thắng</th>
-            <th className="text-center">Thua</th>
-            <th className="text-center">Điểm ghi</th>
-            <th className="text-center">Điểm thua</th>
-            <th className="text-center">Điểm</th>
-            {branch && <th className="text-center">Vào vòng</th>}
+          <tr className="border-b-2 border-violet-100 bg-violet-50 text-left text-xs font-bold uppercase tracking-wide text-[#2a1a4e]">
+            <th className="py-2 pr-2 text-center">Hạng</th>
+            <th className="py-2 pr-2">Đội</th>
+            <th className="py-2 pr-2 text-center">Đấu</th>
+            <th className="py-2 pr-2 text-center">Thắng</th>
+            <th className="py-2 pr-2 text-center">Thua</th>
+            <th className="py-2 pr-2 text-center">Điểm ghi</th>
+            <th className="py-2 pr-2 text-center">Điểm thua</th>
+            <th className="py-2 pr-2 text-center">Điểm</th>
+            {branch && <th className="py-2 text-center">{branchDone ? 'Vào vòng' : 'Vào vòng (dự kiến)'}</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={r.team_id} className="border-t border-violet-50">
-              <td className="py-2 font-black text-[#2e1065]">{i + 1}</td>
-              <td className="font-bold">{r.team_name}</td>
+            <tr key={r.team_id} className="border-t border-violet-100">
+              <td className="py-2 text-center font-black text-[#2e1065]">{i + 1}</td>
+              <td>
+                <span className="font-bold">{r.team_name}</span>
+                {branch && <span className="block text-xs text-slate-500">{teamMembersLine(r.team_id)}</span>}
+              </td>
               <td className="text-center">{r.played}</td>
               <td className="text-center font-bold text-emerald-700">{r.won}</td>
               <td className="text-center">{r.lost}</td>
               <td className="text-center">{r.points_for}</td>
               <td className="text-center">{r.points_against}</td>
               <td className="text-center font-bold">{r.diff > 0 ? `+${r.diff}` : r.diff}</td>
-              {branch && <td className="text-center font-bold text-violet-700">{dest(branch, i + 1)}</td>}
+              {branch && (
+                <td className="text-center">
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">{dest(branch, i + 1)}</span>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -1480,25 +1621,44 @@ export function StandingsTab({ state }: TabProps) {
       {/* Ket qua vong nhanh: xep hang tung nhanh sau vong loai + ket qua
           tung luot (nhan nhanh co dinh theo ma luot, diem tinh du tung doi). */}
       <Card>
-        <SectionTitle>Kết quả vòng nhánh</SectionTitle>
+        <SectionTitle>Kết quả vòng nhánh — đội vào vòng trong</SectionTitle>
         {branches.map((b) => {
           const rows = state.standings.filter((s) => s.branch === b.id);
           const ties = state.pairings.filter((p) => p.branch === b.id);
+          const done = ties.length > 0 && ties.every((p) => isTieFinished(p) && p.winner_team_id != null);
           return (
             <div key={b.id} className="mb-4 last:mb-0">
-              <h3 className="mb-2 font-extrabold text-[#2e1065]">{b.label}</h3>
+              <h3 className="mb-2 font-extrabold uppercase tracking-wide text-[#2e1065]">
+                {b.label}{' '}
+                {done ? (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold normal-case tracking-normal text-emerald-700">Đã đấu xong</span>
+                ) : (
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-bold normal-case tracking-normal text-violet-700">Chưa đấu xong — tạm tính</span>
+                )}
+              </h3>
               {rows.length === 0 && <p className="text-sm text-slate-500">Chưa xếp nhánh.</p>}
-              {rows.length > 0 && standingTable(rows, b.id)}
+              {rows.length > 0 && standingTable(rows, b.id, done)}
               <div className="mt-2 space-y-1 text-sm">
                 {ties.map((p) => {
                   const m4 = p.matches.find((m) => m.match_no === 4);
-                  const done = m4?.status === 'finished' && m4.score_a != null && m4.score_b != null;
+                  const tieDone = m4?.status === 'finished' && m4.score_a != null && m4.score_b != null;
+                  const winnerTotal = tieDone ? (p.winner_team_id === p.team_a_id ? m4.score_a : m4.score_b) : null;
+                  const loserTotal = tieDone ? (p.winner_team_id === p.team_a_id ? m4.score_b : m4.score_a) : null;
+                  const reason =
+                    winnerTotal != null && loserTotal != null
+                      ? winnerTotal >= 80
+                        ? 'chạm 80 trước'
+                        : winnerTotal > loserTotal
+                          ? 'tổng cao hơn'
+                          : 'do trọng tài quyết định'
+                      : '';
                   return (
                     <p key={p.id}>
                       <b>{p.id}</b>: {p.team_a_name ?? '—'} vs {p.team_b_name ?? '—'} —{' '}
-                      {done ? (
+                      {tieDone ? (
                         <>
-                          tổng {m4.score_a}–{m4.score_b} · Thắng: <b>{p.winner_team_id === p.team_a_id ? p.team_a_name : p.team_b_name}</b>
+                          tổng {m4.score_a}–{m4.score_b} · Thắng: <b>{p.winner_team_id === p.team_a_id ? p.team_a_name : p.team_b_name}</b>{' '}
+                          <span className="text-slate-500">({reason})</span>
                         </>
                       ) : (
                         'chưa đấu xong'
@@ -1516,7 +1676,7 @@ export function StandingsTab({ state }: TabProps) {
       </Card>
       {/* Bang tong toan giai (moi luot da danh, ke ca PO/BK/CK) */}
       <Card>
-        <SectionTitle>Bảng tổng toàn giải</SectionTitle>
+        <SectionTitle>Xếp hạng tổng toàn giải</SectionTitle>
         {state.overall_standings.every((r) => r.played === 0) ? (
           <p className="text-sm text-slate-500">Chưa có lượt đấu nào kết thúc.</p>
         ) : (
@@ -1528,45 +1688,45 @@ export function StandingsTab({ state }: TabProps) {
   );
 }
 
-// ---------------- So do xuong ca ----------------
-function PairingCard({ p, highlight = false }: { p: PairingState; highlight?: boolean }) {
-  const played = p.matches.filter((m) => m.status !== 'scheduled').length;
-  // "Da xong" chi khi tran 4 ket thuc that — dung winner_team_id tho se
-  // ghi "Da xong" cho cap duoc chot tay truoc gio (chua danh).
-  const status = p.matches.some((m) => m.status === 'live') ? 'Đang đấu' : isTieFinished(p) ? 'Đã xong' : played > 0 ? 'Đang đấu' : 'Chưa đấu';
-  const scoreText = p.matches
-    .map((m) => {
-      if (m.score_a == null || m.score_b == null) return '–';
-      // Tran 4 hien diem RIENG (nhu cac tran khac), khong hien tong diem
-      // (tong da co o bang nhap diem / lich thi dau).
-      if (m.match_no === 4) return `${m.own_a ?? 0}-${m.own_b ?? 0}`;
-      return `${m.score_a}-${m.score_b}`;
-    })
-    .join(' · ');
-  return (
-    <div className={`w-[210px] shrink-0 rounded-2xl border-2 bg-white p-3 shadow-sm ${highlight ? 'border-amber-400 bg-amber-50' : 'border-violet-200'}`}>
-      <p className={`text-xs font-black uppercase tracking-wide ${highlight ? 'text-amber-700' : 'text-violet-700'}`}>{p.label}</p>
-      <div className="mt-2 space-y-1 text-sm">
-        {[['a', p.team_a_id, p.team_a_name], ['b', p.team_b_id, p.team_b_name]].map(([side, id, name]) => {
-          const isWinner = p.winner_team_id != null && id === p.winner_team_id;
-          return (
-            <div key={side as string} className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1 ${isWinner ? 'bg-amber-100 font-black text-amber-800' : 'bg-violet-50'}`}>
-              <span className="truncate">{(name as string | null) ?? 'Chưa xếp đội'}</span>
-              {isWinner && <span className="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">THẮNG</span>}
-            </div>
-          );
-        })}
+// ---------------- So do xuong ca (nhu demo) ----------------
+// The 1 luot: ten doi + tong diem (diem rieng tung tran), doi thang nen
+// vang + chip THANG; trang thai o goc phai tieu de the.
+function FbCard({ p, gold = false }: { p: PairingState; gold?: boolean }) {
+  const status = p.matches.some((m) => m.status === 'live') ? 'playing' : isTieFinished(p) ? 'done' : 'pending';
+  const teamRow = (side: 'a' | 'b') => {
+    const teamId = side === 'a' ? p.team_a_id : p.team_b_id;
+    const name = side === 'a' ? p.team_a_name : p.team_b_name;
+    if (teamId == null) {
+      const placeholder = p.id === 'CK-01' ? (side === 'a' ? 'Thắng BK-01' : 'Thắng BK-02') : 'Chưa xác định';
+      return (
+        <div className="fb-team" key={side}>
+          <span className="fb-tname text-slate-400">{placeholder}</span>
+        </div>
+      );
+    }
+    const isW = p.winner_team_id != null && p.winner_team_id === teamId;
+    const tot = p.matches.reduce(
+      (s, m) => s + (m.match_no === 4 ? (side === 'a' ? m.own_a ?? 0 : m.own_b ?? 0) : side === 'a' ? m.score_a ?? 0 : m.score_b ?? 0),
+      0,
+    );
+    return (
+      <div className={`fb-team${isW ? ' win' : ''}`} key={side}>
+        <span className="fb-tname">{name}</span>
+        <span className="fb-score">{tot}</span>
+        {isW && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">THẮNG</span>}
       </div>
-      <p className="mt-2 text-xs text-slate-500">{scoreText}</p>
-      <p className="text-xs font-bold text-slate-500">{status}</p>
-    </div>
-  );
-}
-
-function Arrow() {
+    );
+  };
   return (
-    <div className="flex w-8 shrink-0 items-center justify-center" aria-hidden="true">
-      <span className="text-xl font-black text-violet-400">→</span>
+    <div className={`fb-card${gold ? ' gold' : ''}`}>
+      <div className="fb-ct">
+        <span>
+          {p.id} · {p.label}
+        </span>
+        <span className={`fb-st ${status}`}>{status === 'done' ? 'Đã xong' : status === 'playing' ? 'Đang đấu' : 'Chưa đấu'}</span>
+      </div>
+      {teamRow('a')}
+      {teamRow('b')}
     </div>
   );
 }
@@ -1577,76 +1737,116 @@ export function BracketTab({ state }: TabProps) {
   // Chi vinh danh vo dich khi chung ket that su da danh xong (tran 4 ket
   // thuc) — trong tai chot tay doi thang truoc gio thi chua tinh.
   const champion = ck && isTieFinished(ck) ? ck.winner_team_id : undefined;
+  const championTeam = champion != null ? state.teams.find((t) => t.id === champion) : undefined;
+  const championName = championTeam?.name ?? (champion != null ? `Đội ${champion}` : null);
+  const championMembers = championTeam
+    ? POSITIONS.map((pos) => {
+        const m = championTeam.members.find((x) => x.position === pos);
+        return `${POSITION_LABEL[pos]} ${m?.name ?? '—'}`;
+      }).join(' · ')
+    : '';
   const n1 = state.standings.filter((s) => s.branch === 'N1');
   const n2 = state.standings.filter((s) => s.branch === 'N2');
-  const dest = (branch: 'N1' | 'N2', rank: number): string => {
-    if (branch === 'N1') return rank === 1 ? '→ Bán kết 1' : rank === 2 ? '→ Bán kết 2' : '→ Play-off';
-    return rank === 1 ? '→ Bán kết 2' : '→ Play-off';
+  const seedDest = (branch: 'N1' | 'N2', rank: number): string => {
+    if (branch === 'N1') return ['Bán kết 1', 'Bán kết 2', 'Play-off'][rank - 1] ?? '—';
+    return ['Bán kết 2', 'Play-off'][rank - 1] ?? '—';
   };
-  const col = (title: string, children: React.ReactNode) => (
-    <div className="flex w-[226px] shrink-0 flex-col items-center gap-3">
-      <p className="text-center text-sm font-black uppercase tracking-wide text-[#2e1065]">{title}</p>
-      {children}
+  const seedCard = (
+    <div className="fb-card">
+      <div className="fb-ct">
+        <span>Xếp hạng nhánh</span>
+      </div>
+      {n1.map((r, i) => (
+        <div key={r.team_id} className="fb-seedrow">
+          #{i + 1} N1 {r.team_name} → {seedDest('N1', i + 1)}
+        </div>
+      ))}
+      {n2.map((r, i) => (
+        <div key={r.team_id} className="fb-seedrow">
+          #{i + 1} N2 {r.team_name} → {seedDest('N2', i + 1)}
+        </div>
+      ))}
+      {n1.length === 0 && n2.length === 0 && <div className="fb-seedrow text-slate-500">Chưa xếp nhánh.</div>}
+    </div>
+  );
+  const champCard = (
+    <div className="fb-card gold">
+      <div className="fb-ct" style={{ justifyContent: 'center' }}>
+        <span>★ Vô địch</span>
+      </div>
+      <div className="fb-seedrow text-center font-extrabold text-[#2a1a4e]">{championName ?? 'Đội thắng CK-01'}</div>
     </div>
   );
   return (
     <div className="space-y-4">
-      {champion && (
-        <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 to-yellow-50 p-4 text-center">
-          <p className="text-sm font-bold text-amber-700">VÔ ĐỊCH GIẢI NỘI BỘ LẦN 2 NĂM 2026</p>
-          <p className="text-2xl font-black text-amber-800">Đội {champion}</p>
+      {champion && championName && (
+        <div className="rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-4 py-3 text-center">
+          <p className="text-lg font-extrabold text-[#92400e]">Vô địch: {championName}</p>
+          <p className="text-sm text-[#92400e]">{championMembers}</p>
         </div>
       )}
       <Card>
         <SectionTitle>Sơ đồ thi đấu</SectionTitle>
-        <p className="mb-3 text-sm text-slate-600">
-          Sơ đồ đi từ trái qua phải: vòng nhánh ở cột trái nhất, rồi play-off, bán kết, chung kết ở cột phải nhất. Đội thắng đi tiếp theo mũi tên vào vòng sau. Kéo ngang để xem hết sơ đồ trên điện thoại.
-        </p>
-        <div className="overflow-x-auto pb-2">
-          <div className="relative min-w-[1000px]">
-            {/* Xuong song ngang */}
-            <div className="pointer-events-none absolute left-0 right-0 top-1/2 hidden h-0.5 bg-violet-200 md:block" aria-hidden="true" />
-            <div className="relative flex items-center gap-0">
-              {col('Vòng nhánh', <>
-                <p className="text-xs font-bold text-violet-500">Nhánh 1 · 3 đội vòng tròn</p>
-                {['N1-01', 'N1-02', 'N1-03'].map((id) => byId.get(id) && <PairingCard key={id} p={byId.get(id)!} />)}
-                <p className="pt-2 text-xs font-bold text-violet-500">Nhánh 2 · 2 đội</p>
-                {byId.get('N2-01') && <PairingCard p={byId.get('N2-01')!} />}
-              </>)}
-              <Arrow />
-              {col('Play-off', <>
-                {byId.get('PO-01') && <PairingCard p={byId.get('PO-01')!} />}
-                <div className="w-[210px] shrink-0 rounded-2xl border border-violet-200 bg-violet-50 p-3 text-xs">
-                  <p className="mb-1 font-black text-[#2e1065]">Xếp hạng nhánh</p>
-                  {n1.map((r, i) => (
-                    <p key={r.team_id} className="flex justify-between py-0.5"><span>#{i + 1} {r.team_name} ({r.won} thắng)</span><span className="font-bold text-violet-700">{dest('N1', i + 1)}</span></p>
-                  ))}
-                  {n2.map((r, i) => (
-                    <p key={r.team_id} className="flex justify-between py-0.5"><span>#{i + 1} {r.team_name} ({r.won} thắng)</span><span className="font-bold text-violet-700">{dest('N2', i + 1)}</span></p>
-                  ))}
-                  {(n1.length === 0 && n2.length === 0) && <p className="text-slate-500">Chưa xếp nhánh.</p>}
-                </div>
-              </>)}
-              <Arrow />
-              {col('Bán kết', <>
-                {byId.get('BK-01') && <PairingCard p={byId.get('BK-01')!} />}
-                {byId.get('BK-02') && <PairingCard p={byId.get('BK-02')!} />}
-              </>)}
-              <Arrow />
-              {col('Chung kết', <>{ck && <PairingCard p={ck} highlight />}</>)}
-            </div>
-          </div>
+        <div className="bracket">
+          {/* Duong noi bracket: chi doan ngang + doan doc vuong goc. */}
+          <svg className="bk-svg" viewBox="0 0 1240 760" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <marker id="bkArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" fill="#7c3aed" />
+              </marker>
+            </defs>
+            <path className="bk-line" d="M248 102 H273 M248 246 H273 M248 391 H273 M248 588 H273" />
+            <path className="bk-line" d="M273 102 V588" />
+            <path className="bk-line" d="M273 346 H295" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M508 346 H533" />
+            <path className="bk-line" d="M533 216 V513" />
+            <path className="bk-line" d="M533 361 H555" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M533 216 H766" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M533 513 H766" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M725 361 H750 V216 H766" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M961 216 H986 M961 513 H986" />
+            <path className="bk-line" d="M986 216 V513" />
+            <path className="bk-line" d="M986 353 H1001" markerEnd="url(#bkArrow)" />
+            <path className="bk-line" d="M1107 412 V465" markerEnd="url(#bkArrow)" />
+          </svg>
+          <div className="bk-lab bk-lab-n1">Nhánh 1 · 3 đội vòng tròn</div>
+          <div className="bk-node bk-n1a">{byId.get('N1-01') && <FbCard p={byId.get('N1-01')!} />}</div>
+          <div className="bk-node bk-n1b">{byId.get('N1-02') && <FbCard p={byId.get('N1-02')!} />}</div>
+          <div className="bk-node bk-n1c">{byId.get('N1-03') && <FbCard p={byId.get('N1-03')!} />}</div>
+          <div className="bk-lab bk-lab-n2">Nhánh 2 · 2 đội</div>
+          <div className="bk-node bk-n2">{byId.get('N2-01') && <FbCard p={byId.get('N2-01')!} />}</div>
+          <div className="bk-node bk-seed">{seedCard}</div>
+          <div className="bk-lab bk-lab-po">Play-off</div>
+          <div className="bk-node bk-po">{byId.get('PO-01') && <FbCard p={byId.get('PO-01')!} />}</div>
+          <div className="bk-lab bk-lab-bk">Bán kết</div>
+          <div className="bk-node bk-bk1">{byId.get('BK-01') && <FbCard p={byId.get('BK-01')!} />}</div>
+          <div className="bk-node bk-bk2">{byId.get('BK-02') && <FbCard p={byId.get('BK-02')!} />}</div>
+          <div className="bk-lab bk-lab-ck">Chung kết</div>
+          <div className="bk-node bk-ck">{ck && <FbCard p={ck} gold />}</div>
+          <div className="bk-node bk-champ">{champCard}</div>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-          {state.pairings.map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-xl bg-violet-50 px-3 py-2">
-              <span className="font-bold text-[#2e1065]">{p.label} · {p.id}</span>
-              <span>{p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}</span>
-              <span className="font-bold text-amber-700">
-                {isTieFinished(p) && p.winner_team_id ? `Thắng: Đội ${p.winner_team_id}` : isTieFinished(p) ? 'Đã xong' : 'Chưa đấu'}
-              </span>
-            </div>
-          ))}
+      </Card>
+      <Card>
+        <SectionTitle>Danh sách các lượt đấu</SectionTitle>
+        <div>
+          {state.pairings.map((p) => {
+            const finished = isTieFinished(p) && p.winner_team_id != null;
+            const live = p.matches.some((m) => m.status === 'live');
+            return (
+              <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-violet-100 py-2 last:border-b-0">
+                <span className="flex-1 text-sm">
+                  <b>{p.id}</b> · {p.label} — {p.team_a_name ?? 'Chưa xếp đội'} vs {p.team_b_name ?? 'Chưa xếp đội'}
+                </span>
+                {finished ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Thắng: Đội {p.winner_team_id}</span>
+                ) : live ? (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Đang đấu</span>
+                ) : (
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-bold text-violet-700">Chưa đấu</span>
+                )}
+              </div>
+            );
+          })}
         </div>
       </Card>
     </div>
@@ -1693,3 +1893,4 @@ export function RulesTab() {
     </div>
   );
 }
+

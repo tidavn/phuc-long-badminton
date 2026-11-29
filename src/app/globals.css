@@ -12,7 +12,118 @@
 }
 
 body {
-  background: var(--background);
+  /* Nền trang như demo: tím rất nhạt + quầng tím mờ góc trên phải, cố định. */
+  background:
+    radial-gradient(60rem 28rem at 85% -6rem, rgba(124, 58, 237, 0.05), rgba(124, 58, 237, 0) 60%),
+    var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-be-vietnam-pro), system-ui, sans-serif;
 }
+
+/* ---------- Header / footer / hero: nền gradient tím + họa tiết kẻ sân
+   (giống demo). Header và footer dùng chung họa tiết đường kẻ sân cầu. */
+.site-header {
+  color: #f3efff;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='220' viewBox='0 0 520 220'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='2'%3E%3Crect x='10' y='10' width='500' height='200'/%3E%3Cline x1='260' y1='10' x2='260' y2='210'/%3E%3Cline x1='10' y1='86' x2='510' y2='86'/%3E%3Cline x1='10' y1='134' x2='510' y2='134'/%3E%3Cline x1='86' y1='10' x2='86' y2='210'/%3E%3Cline x1='434' y1='10' x2='434' y2='210'/%3E%3C/g%3E%3C/svg%3E") right -30px center / auto 190% no-repeat,
+    linear-gradient(115deg, #4c1d95 0%, #5b21b6 55%, #6d28d9 100%);
+  border-bottom: 1px solid rgba(252, 211, 77, 0.5);
+  box-shadow: 0 6px 20px -12px rgba(76, 29, 149, 0.35);
+}
+
+.site-footer {
+  color: #ddd0f7;
+  background: linear-gradient(115deg, #4c1d95, #5b21b6 60%, #6d28d9);
+  border-top: 1px solid rgba(252, 211, 77, 0.5);
+}
+
+.hero-card {
+  border: none;
+  color: #f3efff;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='220' viewBox='0 0 520 220'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='2'%3E%3Crect x='10' y='10' width='500' height='200'/%3E%3Cline x1='260' y1='10' x2='260' y2='210'/%3E%3Cline x1='10' y1='86' x2='510' y2='86'/%3E%3Cline x1='10' y1='134' x2='510' y2='134'/%3E%3Cline x1='86' y1='10' x2='86' y2='210'/%3E%3Cline x1='434' y1='10' x2='434' y2='210'/%3E%3C/g%3E%3C/svg%3E") right -20px center / auto 175% no-repeat,
+    linear-gradient(118deg, #4c1d95, #5b21b6 58%, #6d28d9);
+  box-shadow: 0 12px 26px -14px rgba(76, 29, 149, 0.32);
+}
+
+/* ---------- Vinh danh: hào quang xoay + cúp nảy/lơ lửng + hiện dần ---------- */
+@keyframes rays-spin {
+  to { transform: rotate(360deg); }
+}
+.trophy-rays {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(251, 191, 36, 0.22) 0deg 9deg, rgba(251, 191, 36, 0) 9deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 25%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 25%, transparent 68%);
+  animation: rays-spin 26s linear infinite;
+}
+@keyframes trophy-in {
+  from { transform: scale(0.15) translateY(34px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+.trophy-pop { animation: trophy-in 0.9s cubic-bezier(0.2, 1.5, 0.35, 1) both; }
+@keyframes trophy-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+.trophy-float { animation: trophy-float 3.4s ease-in-out 1.1s infinite; }
+.trophy-svg {
+  width: 112px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 8px 22px rgba(251, 191, 36, 0.5));
+}
+@keyframes honor-rise {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.honor-in { animation: honor-rise 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .trophy-rays, .trophy-pop, .trophy-float, .trophy-svg, .honor-in { animation: none !important; }
+}
+
+/* ---------- Sơ đồ thi đấu (như demo): 5 cột thẳng, đường nối vuông góc ----------
+   Desktop: khung tuyệt đối 1240×760; điện thoại: xếp dọc theo thứ tự vòng. */
+.bracket { position: relative; width: 100%; aspect-ratio: 1240 / 760; }
+.bk-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.bk-line { stroke: #c4b5fd; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.bk-node { position: absolute; z-index: 1; }
+.bk-n1a { left: 0; top: 6%; width: 20%; }
+.bk-n1b { left: 0; top: 25%; width: 20%; }
+.bk-n1c { left: 0; top: 44%; width: 20%; }
+.bk-n2 { left: 0; top: 70%; width: 20%; }
+.bk-seed { left: 24%; top: 33%; width: 17%; }
+.bk-po { left: 45%; top: 40%; width: 13.5%; }
+.bk-bk1 { left: 62%; top: 21%; width: 15.5%; }
+.bk-bk2 { left: 62%; top: 60%; width: 15.5%; }
+.bk-ck { left: 81%; top: 39%; width: 16.5%; }
+.bk-champ { left: 81%; top: 62%; width: 16.5%; }
+.bk-lab { position: absolute; z-index: 1; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: #5011a0; line-height: 1.3; white-space: nowrap; }
+.bk-lab-n1 { left: 0; top: 0.5%; }
+.bk-lab-n2 { left: 0; top: 64.5%; }
+.bk-lab-po { left: 45%; top: 34.5%; }
+.bk-lab-bk { left: 62%; top: 15.5%; }
+.bk-lab-ck { left: 81%; top: 33.5%; }
+.fb-card { border: 1px solid #cfc2ea; border-radius: 0.75rem; padding: 0.55rem 0.65rem; background: #fff; font-size: 0.875rem; line-height: 1.5; box-shadow: 0 1px 3px rgba(42, 26, 78, 0.08); }
+.fb-card.gold { border: 2px solid #fcd34d; background: #fffbeb; }
+.fb-ct { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; font-weight: 800; color: #2a1a4e; font-size: 0.9375rem; line-height: 1.35; margin-bottom: 0.3rem; }
+.fb-st { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; color: #7c7299; white-space: nowrap; }
+.fb-st.done { color: #15803d; }
+.fb-st.playing { color: #b91c1c; }
+.fb-team { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; padding: 0.12rem 0.3rem; border-radius: 0.4rem; }
+.fb-team.win { background: #fef3c7; font-weight: 800; }
+.fb-tname { font-weight: 700; color: #2a1a4e; }
+.fb-team.win .fb-tname { font-weight: 900; }
+.fb-score { margin-left: auto; font-weight: 900; color: #2a1a4e; font-variant-numeric: tabular-nums; }
+.fb-seedrow { padding: 0.1rem 0.3rem; }
+@media (max-width: 879px) {
+  .bracket { aspect-ratio: auto; }
+  .bk-svg { display: none; }
+  .bk-lab { position: relative; left: auto; top: auto; margin: 0.85rem 0 0.4rem; }
+  .bk-lab:first-child { margin-top: 0; }
+  .bk-node { position: relative; left: auto; top: auto; width: auto; margin-bottom: 0.55rem; }
+}
+
