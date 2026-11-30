@@ -510,6 +510,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
   const [swapA, setSwapA] = useState('');
   const [swapB, setSwapB] = useState('');
   const [showRoster, setShowRoster] = useState(false);
+  const [showRosterList, setShowRosterList] = useState(false);
   const [redrawEventId, setRedrawEventId] = useState('');
   // Hieu ung quay ten khi boc tham: quay ten cac VDV con lai cua vong
   // hien tai ~80ms/ten trong 1.6s roi dung o nguoi boc duoc.
@@ -599,37 +600,47 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
         )}
       </Card>
 
-      {/* Bang danh sach VDV & phan hang — moi hang 1 khung rieng de de nhin, de tim */}
+      {/* Bang danh sach VDV & phan hang — an mac dinh, bam moi hien */}
       <Card>
-        <SectionTitle>Danh sách vận động viên &amp; phân hạng</SectionTitle>
-        <p className="text-sm text-slate-700">
-          {state.players.filter((p) => p.is_official).length} vận động viên chính thức · 4 hạng: A, B1, B2, Nữ. Tên đội hiện sau khi vận động viên được bốc thăm.
-        </p>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {POSITIONS.map((pos) => {
-            const list = state.players
-              .filter((p) => p.position === pos && p.is_official)
-              // Bang Nu xep theo so doi 1 -> 5 (nu la doi truong, da co doi san);
-              // cac hang nam xep theo ten.
-              .sort((a, b) => (pos === 'Nu' ? (a.team_id ?? 99) - (b.team_id ?? 99) : a.name.localeCompare(b.name, 'vi')));
-            return (
-              <div key={pos} className="overflow-hidden rounded-2xl border border-violet-200">
-                <div className="flex items-center justify-between bg-[#5011a0] px-3 py-2">
-                  <span className="text-sm font-black uppercase tracking-wide text-white">Hạng {POSITION_LABEL[pos]}</span>
-                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold text-white">{list.length} VĐV</span>
-                </div>
-                <ul className="divide-y divide-violet-50 bg-white">
-                  {list.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                      <span className="font-bold text-[#2a1a4e]">{p.name}</span>
-                      <span className={p.team_id ? 'font-semibold text-slate-700' : 'font-medium text-slate-400'}>{p.team_id ? `Đội ${p.team_id}` : 'Chưa bốc'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
+        <button onClick={() => setShowRosterList(!showRosterList)} className="flex w-full items-center justify-between text-left">
+          <span className="text-xl font-extrabold uppercase leading-snug tracking-wide text-[#2a1a4e]">
+            <span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rotate-45 rounded-[0.12rem] bg-[#7c3aed] align-[0.08em]" />
+            Danh sách vận động viên &amp; phân hạng
+          </span>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{showRosterList ? 'Đóng ▲' : 'Mở xem ▾'}</span>
+        </button>
+        {showRosterList && (
+          <div className="mt-3 border-t border-violet-100 pt-3">
+            <p className="text-sm text-slate-700">
+              {state.players.filter((p) => p.is_official).length} vận động viên chính thức · 4 hạng: A, B1, B2, Nữ. Tên đội hiện sau khi vận động viên được bốc thăm.
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {POSITIONS.map((pos) => {
+                const list = state.players
+                  .filter((p) => p.position === pos && p.is_official)
+                  // Bang Nu xep theo so doi 1 -> 5 (nu la doi truong, da co doi san);
+                  // cac hang nam xep theo ten.
+                  .sort((a, b) => (pos === 'Nu' ? (a.team_id ?? 99) - (b.team_id ?? 99) : a.name.localeCompare(b.name, 'vi')));
+                return (
+                  <div key={pos} className="overflow-hidden rounded-2xl border border-violet-200">
+                    <div className="flex items-center justify-between bg-[#5011a0] px-3 py-2">
+                      <span className="text-sm font-black uppercase tracking-wide text-white">Hạng {POSITION_LABEL[pos]}</span>
+                      <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold text-white">{list.length} VĐV</span>
+                    </div>
+                    <ul className="divide-y divide-violet-50 bg-white">
+                      {list.map((p) => (
+                        <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                          <span className="font-bold text-[#2a1a4e]">{p.name}</span>
+                          <span className={p.team_id ? 'font-semibold text-slate-700' : 'font-medium text-slate-400'}>{p.team_id ? `Đội ${p.team_id}` : 'Chưa bốc'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </Card>
       {ds.blocked_reason && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{ds.blocked_reason}</div>
