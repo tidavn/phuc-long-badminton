@@ -609,7 +609,9 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
           {POSITIONS.map((pos) => {
             const list = state.players
               .filter((p) => p.position === pos && p.is_official)
-              .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+              // Bang Nu xep theo so doi 1 -> 5 (nu la doi truong, da co doi san);
+              // cac hang nam xep theo ten.
+              .sort((a, b) => (pos === 'Nu' ? (a.team_id ?? 99) - (b.team_id ?? 99) : a.name.localeCompare(b.name, 'vi')));
             return (
               <div key={pos} className="overflow-hidden rounded-2xl border border-violet-200">
                 <div className="flex items-center justify-between bg-[#5011a0] px-3 py-2">
