@@ -599,38 +599,34 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
         )}
       </Card>
 
-      {/* Bang danh sach VDV & phan hang — luon hien de moi nguoi nam ro minh o hang nao */}
+      {/* Bang danh sach VDV & phan hang — moi hang 1 khung rieng de de nhin, de tim */}
       <Card>
         <SectionTitle>Danh sách vận động viên &amp; phân hạng</SectionTitle>
         <p className="text-sm text-slate-700">
-          {state.players.filter((p) => p.is_official).length} vận động viên chính thức · 4 hạng: A, B1, B2, Nữ. Cột “Đội” hiện sau khi vận động viên được bốc thăm.
+          {state.players.filter((p) => p.is_official).length} vận động viên chính thức · 4 hạng: A, B1, B2, Nữ. Tên đội hiện sau khi vận động viên được bốc thăm.
         </p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[420px] border-collapse text-sm">
-            <thead>
-              <tr className="bg-violet-50 text-left text-xs uppercase tracking-wide text-violet-800">
-                <th className="rounded-l-lg px-3 py-2 font-black">Hạng</th>
-                <th className="px-3 py-2 font-black">Vận động viên</th>
-                <th className="rounded-r-lg px-3 py-2 font-black">Đội</th>
-              </tr>
-            </thead>
-            <tbody>
-              {POSITIONS.map((pos) =>
-                state.players
-                  .filter((p) => p.position === pos && p.is_official)
-                  .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-                  .map((p) => (
-                    <tr key={p.id} className="border-b border-violet-50 last:border-b-0">
-                      <td className="px-3 py-2">
-                        <span className="inline-block rounded-full bg-[#5011a0] px-2.5 py-0.5 text-xs font-black text-white">{POSITION_LABEL[pos]}</span>
-                      </td>
-                      <td className="px-3 py-2 font-bold text-[#2a1a4e]">{p.name}</td>
-                      <td className="px-3 py-2 font-semibold text-slate-700">{p.team_id ? `Đội ${p.team_id}` : <span className="font-medium text-slate-400">Chưa bốc</span>}</td>
-                    </tr>
-                  )),
-              )}
-            </tbody>
-          </table>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {POSITIONS.map((pos) => {
+            const list = state.players
+              .filter((p) => p.position === pos && p.is_official)
+              .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+            return (
+              <div key={pos} className="overflow-hidden rounded-2xl border border-violet-200">
+                <div className="flex items-center justify-between bg-[#5011a0] px-3 py-2">
+                  <span className="text-sm font-black uppercase tracking-wide text-white">Hạng {POSITION_LABEL[pos]}</span>
+                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold text-white">{list.length} VĐV</span>
+                </div>
+                <ul className="divide-y divide-violet-50 bg-white">
+                  {list.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                      <span className="font-bold text-[#2a1a4e]">{p.name}</span>
+                      <span className={p.team_id ? 'font-semibold text-slate-700' : 'font-medium text-slate-400'}>{p.team_id ? `Đội ${p.team_id}` : 'Chưa bốc'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </div>
       </Card>
       {ds.blocked_reason && (
