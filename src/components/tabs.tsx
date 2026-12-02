@@ -1461,6 +1461,8 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
   // Bat/tat che do trong tai cua 1 san. Khi BAT (dang tat -> bat) ma tran
   // ke tiep tren san do chua co ket qua tung xu thi mo wizard tung xu
   // ngay — trong tai lam tung xu truoc khi bam "Bat dau tran".
+  // Quy tac tung-xu-truoc (03/12): trong tai khong the bat dau tran khi
+  // chua ghi tung xu, de khong quen buoc tung xu.
   const toggleRef = (court: number) => {
     const turningOn = !refMode[court];
     setRefMode((r) => ({ ...r, [court]: !r[court] }));
