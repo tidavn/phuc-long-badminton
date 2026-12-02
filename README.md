@@ -91,7 +91,7 @@ Logo CLB đã nhúng sẵn trong code (`src/lib/logo.ts`, base64).
   bắt đầu, giờ bắt đầu thực tế đó làm mốc chuẩn và các trận sau dời theo
   giờ kết thúc thật (trận nhanh kéo lịch sớm lại, trận chậm đẩy lùi). Giờ
   bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu. Dự kiến
-  kết thúc ~17:20.
+  kết thúc ~15:05.
 - Giải thưởng: Vô Địch Đồng Đội (Giải Nhất, vô địch chung kết), Giải Nhì
   Đồng Đội (thua chung kết), Giải Ba Đồng Đội (2 đội thua bán kết, đồng
   giải Ba), Giải Khuyến khích (đội thua play-off, hạng 5).
