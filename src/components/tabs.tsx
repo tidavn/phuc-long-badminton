@@ -315,7 +315,7 @@ export function OverviewTab({ state }: TabProps) {
           </div>
           <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
             <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{TOURNAMENT.dateLabel.split(', ')[1]}</p>
-            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">Thứ bảy · Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p>
+            <p className="mt-0.5 text-[0.8125rem] font-medium leading-relaxed text-slate-500">Thứ bảy · Khai mạc {TOURNAMENT.openingLabel} · Bắt đầu {TOURNAMENT.startLabel} · Trọng tài {TOURNAMENT.referee}</p>
           </div>
           <div className="rounded-xl bg-violet-50 px-3 py-3 text-center">
             <p className="text-2xl font-extrabold leading-tight text-[#2a1a4e]">{finished}/{TOURNAMENT.totalMatches}</p>
@@ -860,23 +860,23 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
 // Luoi san vong nhanh (gio co dinh theo lich da chot): moi o la 1 tran
 // (ma luot + so tran) hoac null = "Cho doi chung" (doi chung cua 2 luot
 // Nhanh 1 dang ban dau o san ben, khong the co mat o 2 san cung luc).
-// Lich bat dau tu Luot 1 (N1-01) luc 08:30; moi luot danh lan luot
+// Lich bat dau tu Luot 1 (N1-01) luc 08:00; moi luot danh lan luot
 // Tran 1 -> Tran 2 -> Tran 3 -> Tran 4. San 1 danh Nhanh 1, San 2 danh
-// Nhanh 2; Nhanh 2 xong luc 09:30 thi San 2 phu danh Nhanh 1 luon
-// (nhan Luot 3, dan xen voi Luot 2 o San 1). Vong nhanh ket thuc 11:00,
-// khong nghi trua — lich chay xuyen suot den chung ket 15:35.
+// Nhanh 2; Nhanh 2 xong luc 09:00 thi San 2 phu danh Nhanh 1 luon
+// (nhan Luot 3, dan xen voi Luot 2 o San 1). Vong nhanh ket thuc 10:30,
+// khong nghi trua — lich chay xuyen suot den chung ket 15:05.
 // Nhan noi dung tran (Đôi Nam...) suy tu so tran — xem matchContentLabel.
 const BRANCH_GRID: [string, { tie: string; no: number } | null, { tie: string; no: number } | null][] = [
-  ['08:30–08:45', { tie: 'N1-01', no: 1 }, { tie: 'N2-01', no: 1 }],
-  ['08:45–09:00', { tie: 'N1-01', no: 2 }, { tie: 'N2-01', no: 2 }],
-  ['09:00–09:15', { tie: 'N1-01', no: 3 }, { tie: 'N2-01', no: 3 }],
-  ['09:15–09:30', { tie: 'N1-01', no: 4 }, { tie: 'N2-01', no: 4 }],
-  ['09:30–09:45', { tie: 'N1-02', no: 1 }, null],
-  ['09:45–10:00', { tie: 'N1-02', no: 2 }, { tie: 'N1-03', no: 1 }],
-  ['10:00–10:15', { tie: 'N1-02', no: 3 }, null],
-  ['10:15–10:30', null, { tie: 'N1-03', no: 2 }],
-  ['10:30–10:45', { tie: 'N1-02', no: 4 }, { tie: 'N1-03', no: 3 }],
-  ['10:45–11:00', null, { tie: 'N1-03', no: 4 }],
+  ['08:00–08:15', { tie: 'N1-01', no: 1 }, { tie: 'N2-01', no: 1 }],
+  ['08:15–08:30', { tie: 'N1-01', no: 2 }, { tie: 'N2-01', no: 2 }],
+  ['08:30–08:45', { tie: 'N1-01', no: 3 }, { tie: 'N2-01', no: 3 }],
+  ['08:45–09:00', { tie: 'N1-01', no: 4 }, { tie: 'N2-01', no: 4 }],
+  ['09:00–09:15', { tie: 'N1-02', no: 1 }, null],
+  ['09:15–09:30', { tie: 'N1-02', no: 2 }, { tie: 'N1-03', no: 1 }],
+  ['09:30–09:45', { tie: 'N1-02', no: 3 }, null],
+  ['09:45–10:00', null, { tie: 'N1-03', no: 2 }],
+  ['10:00–10:15', { tie: 'N1-02', no: 4 }, { tie: 'N1-03', no: 3 }],
+  ['10:15–10:30', null, { tie: 'N1-03', no: 4 }],
 ];
 
 function GridCell({ cell }: { cell: { tie: string; no: number } | null }) {
@@ -897,7 +897,7 @@ export function ScheduleTab({ state, now }: TabProps) {
   const intro = (
     <Card>
       <p className="text-sm text-slate-700">
-        <b>{TOURNAMENT.dateLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:30–11:00, mỗi trận 15 phút; lịch chạy <b>xuyên suốt, không nghỉ trưa</b> — play-off 11:15, bán kết 12:30–14:10, chung kết 14:25–15:35.
+        <b>{TOURNAMENT.dateLabel}</b> · Khai mạc <b>{TOURNAMENT.openingLabel}</b> · Bắt đầu <b>{TOURNAMENT.startLabel}</b> · Trọng tài chính <b>{TOURNAMENT.referee}</b> · <b>{TOURNAMENT.courts} sân</b> · Vòng nhánh 08:00–10:30, mỗi trận 15 phút; lịch chạy <b>xuyên suốt, không nghỉ trưa</b> — play-off 10:45, bán kết 12:00–13:40, chung kết 13:55–15:05.
       </p>
       <p className="mt-2 text-sm text-slate-700">
         Giờ hiển thị chỉ là <b>dự kiến</b> — trận có thể nhanh hoặc chậm hơn. Khi trận đầu tiên bắt đầu, giờ bắt đầu thực tế đó làm <b>mốc chuẩn</b> và các trận sau tự dời theo giờ kết thúc thật. Giờ bắt đầu và kết thúc thực tế của mỗi trận được ghi lại vào số liệu.
@@ -922,7 +922,7 @@ export function ScheduleTab({ state, now }: TabProps) {
     <div className="space-y-4">
       {intro}
       <Card>
-        <SectionTitle>Sơ đồ sân vòng nhánh (08:30–11:00)</SectionTitle>
+        <SectionTitle>Sơ đồ sân vòng nhánh (08:00–10:30)</SectionTitle>
         {/* Bang keo ngang tren dien thoai: min-width du rong de cot gio
             khong bi cat, chu khong xuong dong lung tung. */}
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -946,8 +946,8 @@ export function ScheduleTab({ state, now }: TabProps) {
           </table>
         </div>
         <p className="mt-3 text-sm">Nội dung từng trận trong mỗi lượt: Trận 1 — {matchContentLabel(1)} · Trận 2 — {matchContentLabel(2)} · Trận 3 — {matchContentLabel(3)} · Trận 4 — {matchContentLabel(4)}.</p>
-        <p className="mt-2 text-xs text-slate-500">Lịch bắt đầu từ Lượt 1 lúc 08:30; mỗi lượt đánh lần lượt Trận 1 → Trận 2 → Trận 3 → Trận 4. Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2. Nhánh 2 chỉ có 1 lượt nên xong lúc 09:30 — từ đó Sân 2 phụ đánh Nhánh 1 luôn (nhận Lượt 3, đan xen với Lượt 2 ở Sân 1) để 2 sân chạy liên tục, không trống sân cho đến chung kết. Chỉ có 4 ô “Chờ đội chung”: lúc đó đội chung của 2 lượt Nhánh 1 đang bận đấu ở sân bên, không thể có mặt ở 2 sân cùng lúc.</p>
-        <p className="mt-2 text-xs text-slate-500">Không nghỉ trưa — vòng nhánh xong là đánh tiếp luôn. Play-off PO-01: Trận 1 + Trận 2 lúc 11:15 (2 sân), Trận 3 lúc 11:45, Trận 4 lúc 12:10 (kết thúc 12:25). Bán kết: BK-02 Trận 1 + 2 lúc 12:30 · BK-01 Trận 1 + 2 lúc 12:50 · BK-02 Trận 3 lúc 13:10 · BK-01 Trận 3 lúc 13:30 · cả 2 Trận 4 lúc 13:55 (kết thúc 14:10). Chung kết CK-01: Trận 1 + Trận 2 lúc 14:25 · Trận 3 lúc 14:55 · Trận 4 lúc 15:20 (kết thúc 15:35).</p>
+        <p className="mt-2 text-xs text-slate-500">Lịch bắt đầu từ Lượt 1 lúc 08:00; mỗi lượt đánh lần lượt Trận 1 → Trận 2 → Trận 3 → Trận 4. Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2. Nhánh 2 chỉ có 1 lượt nên xong lúc 09:00 — từ đó Sân 2 phụ đánh Nhánh 1 luôn (nhận Lượt 3, đan xen với Lượt 2 ở Sân 1) để 2 sân chạy liên tục, không trống sân cho đến chung kết. Chỉ có 4 ô “Chờ đội chung”: lúc đó đội chung của 2 lượt Nhánh 1 đang bận đấu ở sân bên, không thể có mặt ở 2 sân cùng lúc.</p>
+        <p className="mt-2 text-xs text-slate-500">Không nghỉ trưa — vòng nhánh xong là đánh tiếp luôn. Play-off PO-01: Trận 1 + Trận 2 lúc 10:45 (2 sân), Trận 3 lúc 11:15, Trận 4 lúc 11:40 (kết thúc 11:55). Bán kết: BK-02 Trận 1 + 2 lúc 12:00 · BK-01 Trận 1 + 2 lúc 12:20 · BK-02 Trận 3 lúc 12:40 · BK-01 Trận 3 lúc 13:00 · cả 2 Trận 4 lúc 13:25 (kết thúc 13:40). Chung kết CK-01: Trận 1 + Trận 2 lúc 13:55 · Trận 3 lúc 14:25 · Trận 4 lúc 14:50 (kết thúc 15:05).</p>
       </Card>
       <Card>
         <SectionTitle>Thứ tự thi đấu — từ trận đầu đến trận cuối</SectionTitle>
@@ -2064,7 +2064,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">5. Đồng hồ và lịch đấu</h3>
-            <p>Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu bắt đầu từ Lượt 1, mỗi lượt đánh lần lượt Trận 1 (B1+B2) → Trận 2 (A+Nữ) → Trận 3 (B1+Nữ) → Trận 4 (A+B2); Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2, Nhánh 2 xong lúc 09:30 thì Sân 2 phụ đánh Nhánh 1 luôn để 2 sân chạy liên tục đến chung kết; vòng nhánh kết thúc 11:00, không nghỉ trưa — lịch chạy xuyên suốt: play-off đánh ngay lúc 11:15, bán kết 12:30, chung kết 14:25–15:35.</p>
+            <p>Khai mạc 7h30, bắt đầu thi đấu 8h00. Đồng hồ đếm lên từ lúc bắt đầu trận tới khi kết thúc và ghi thời lượng thật (15 phút chỉ là tham chiếu, không tự kết thúc). Giờ trong lịch thi đấu chỉ là dự kiến — trận có thể nhanh hoặc chậm hơn. Chỉ khi trận đầu tiên bắt đầu thì giờ mới chính xác: giờ bắt đầu thực tế đó làm mốc chuẩn, và giờ bắt đầu/kết thúc thực tế của từng trận được ghi vào số liệu; các trận sau dời theo giờ kết thúc thật (trận nhanh thì lịch kéo sớm lại, trận chậm thì đẩy lùi). Lịch đấu bắt đầu từ Lượt 1, mỗi lượt đánh lần lượt Trận 1 (B1+B2) → Trận 2 (A+Nữ) → Trận 3 (B1+Nữ) → Trận 4 (A+B2); Sân 1 đánh Nhánh 1, Sân 2 đánh Nhánh 2, Nhánh 2 xong lúc 09:00 thì Sân 2 phụ đánh Nhánh 1 luôn để 2 sân chạy liên tục đến chung kết; vòng nhánh kết thúc 10:30, không nghỉ trưa — lịch chạy xuyên suốt: play-off đánh ngay lúc 10:45, bán kết 12:00, chung kết 13:55–15:05.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">6. Sửa sai trong lúc đấu</h3>
