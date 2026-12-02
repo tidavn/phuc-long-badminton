@@ -1674,22 +1674,33 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: Mat
         <p className="text-xs text-slate-500">Bấm điểm trận 4 chỉ mở khi 3 trận đầu đã kết thúc — nhập điểm tay được ngay, không cần chờ.</p>
       )}
       {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng lượt.</p>}
-      <div className="mt-2 flex items-center gap-2">
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
-        <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
-      </div>
+      {/* Phan bam diem chi mo SAU KHI tran bat dau (trong tai > tung xu >
+          "Bat dau tran" roi moi bam duoc diem). Tran chua dau chi hien diem. */}
+      {m.status !== 'scheduled' ? (
+        <div className="mt-2 flex items-center gap-2">
+          <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
+          <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
+          <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
+        </div>
+      ) : (
+        <>
+          <div className="mt-2 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></div>
+          <p className="mt-1 text-center text-xs text-slate-500">Trận chưa bắt đầu — bấm "Bắt đầu trận" (sau khi tung xu) để mở phần bấm điểm.</p>
+        </>
+      )}
       {m.match_no === 4 && m.score_a != null && m.score_b != null && (
         <div className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-center">
           <span className="text-base font-extrabold text-[#2e1065]">Tổng điểm: {m.score_a} – {m.score_b}</span>
           <span className="ml-2 text-xs font-semibold text-slate-500">(điểm gốc {m.carried_a}–{m.carried_b})</span>
         </div>
       )}
-      <div className="mt-1 flex items-center gap-2">
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên trái</button>
-        <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">Hoàn tác điểm</button>
-        <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên phải</button>
-      </div>
+      {m.status !== 'scheduled' && (
+        <div className="mt-1 flex items-center gap-2">
+          <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên trái</button>
+          <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">Hoàn tác điểm</button>
+          <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên phải</button>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input value={inA} onChange={(e) => setInA(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
         <span className="font-bold">–</span>
