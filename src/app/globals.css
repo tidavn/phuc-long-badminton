@@ -85,6 +85,52 @@ body {
   .trophy-rays, .trophy-pop, .trophy-float, .trophy-svg, .honor-in { animation: none !important; }
 }
 
+/* ---------- Bốc thăm: hiệu ứng mượt (fade/slide/pop/flash) ----------
+   Chỉ dùng transform/opacity/background-color, không đổi layout.
+   Tôn trọng prefers-reduced-motion (tắt hết ở khối media query bên dưới). */
+@keyframes draw-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.draw-fade-up { animation: draw-fade-up 0.35s ease-out both; }
+@keyframes draw-name-pop {
+  0% { opacity: 0; transform: scale(0.8); }
+  60% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.draw-name-pop { animation: draw-name-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes draw-flash {
+  from { background-color: rgba(251, 191, 36, 0.55); }
+  to { background-color: #f5f3ff; }
+}
+.draw-flash { animation: draw-flash 2.2s ease-out; }
+@keyframes draw-flash-white {
+  from { background-color: rgba(251, 191, 36, 0.55); }
+  to { background-color: #ffffff; }
+}
+.draw-flash-white { animation: draw-flash-white 2.2s ease-out; }
+@keyframes draw-log-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.draw-log-in { animation: draw-log-in 0.45s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .draw-fade-up, .draw-name-pop, .draw-flash, .draw-flash-white, .draw-log-in { animation: none !important; }
+}
+
+/* ---------- Bấm điểm: số điểm nảy nhẹ khi đổi (chỉ thẻ sân) ----------
+   CourtCard bọc ScoreLine trong span có key theo điểm: điểm đổi là span
+   render lại và chạy lại animation. Nhẹ (~150ms), không chậm bấm liên tục. */
+@keyframes score-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.score-pop { animation: score-pop 0.15s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .score-pop { animation: none !important; }
+}
+
 /* ---------- Sơ đồ thi đấu (như demo): 4 cột thẳng, đường nối vuông góc ----------
    Chu thich "Xep hang nhanh" dat rieng phia tren so do, khong nam trong luoi.
    Desktop: khung tuyệt đối 1400×1040; điện thoại: xếp dọc theo thứ tự vòng. */
