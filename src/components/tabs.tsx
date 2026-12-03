@@ -1730,7 +1730,7 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch, anyRef = f
       </div>
       <p className="mt-1 text-sm">{m.pair_a ?? 'Chưa xếp đội'} vs {m.pair_b ?? 'Chưa xếp đội'}</p>
       {m.match_no === 4 && !predecessorsDone(p, m) && (
-        <p className="text-xs text-slate-500">Bấm điểm trận 4 chỉ mở khi 3 trận đầu đã kết thúc — nhập điểm tay được ngay, không cần chờ.</p>
+        <p className="text-xs text-slate-500">Bấm điểm trận 4 (+1/−1) chỉ mở khi 3 trận đầu đã kết thúc. Nhập điểm tay thì nhập được ngay, không cần chờ.</p>
       )}
       {m.match_no === 4 && <p className="text-xs text-slate-500">Trận 4 chạm 21 là thắng trận. Đội nào chạm 80 tổng trước thì thắng lượt.</p>}
       {/* Phan bam diem chi mo SAU KHI tran bat dau (trong tai > tung xu >
@@ -1999,7 +1999,15 @@ function FbCard({ p, gold = false }: { p: PairingState; gold?: boolean }) {
     const teamId = side === 'a' ? p.team_a_id : p.team_b_id;
     const name = side === 'a' ? p.team_a_name : p.team_b_name;
     if (teamId == null) {
-      const placeholder = p.id === 'CK-01' ? (side === 'a' ? 'Thắng BK-01' : 'Thắng BK-02') : 'Chưa xác định';
+      // Nhan hat giong cho vong knock-out khi doi chua xac dinh (vd PO-01
+      // = Ba N1 vs Nhi N2); luot vong nhanh khong co hat giong.
+      const seedLabel: Record<string, [string, string]> = {
+        'PO-01': ['Ba N1', 'Nhì N2'],
+        'BK-01': ['Nhất N1', 'Thắng PO-01'],
+        'BK-02': ['Nhì N1', 'Nhất N2'],
+        'CK-01': ['Thắng BK-01', 'Thắng BK-02'],
+      };
+      const placeholder = seedLabel[p.id]?.[side === 'a' ? 0 : 1] ?? 'Chưa xác định';
       return (
         <div className="fb-team" key={side}>
           <span className="fb-tname text-slate-400">{placeholder}</span>
@@ -2176,7 +2184,7 @@ export function RulesTab() {
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">2. Cách tính điểm từng lượt</h3>
-            <p>Mỗi lượt đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như vòng loại. Đội thắng LƯỢT (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc và được +1 điểm cho vòng nhánh (đội thua −1 điểm) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng lượt và được +1 điểm). Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng lượt và được +1 điểm. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
+            <p>Mỗi lượt đấu có 4 trận đôi: trận 1 cặp (B1+B2) đấu với cặp (B1+B2), trận 2 cặp (A+Nữ) đấu với cặp (A+Nữ), trận 3 cặp (B1+Nữ) đấu với cặp (B1+Nữ), trận 4 cặp (A+B2) đấu với cặp (A+B2) (Đua 80). Cả 4 trận đều đánh chạm 21 là thắng trận, không cần cách 2 — trận 4 cũng đánh đến chạm 21 như 3 trận đầu. Đội thắng LƯỢT (chung cuộc) thì tính theo tổng điểm: tổng điểm = điểm 3 trận đầu + điểm trận 4; đội nào chạm 80 tổng điểm trước thì thắng chung cuộc và được +1 điểm cho vòng nhánh (đội thua −1 điểm) — kể cả khi tổng điểm cuối của đội thắng thấp hơn (ví dụ trận 4 thua 16–21 nhưng đã chạm 80 trước thì vẫn thắng lượt và được +1 điểm). Nếu trận 4 kết thúc mà chưa đội nào chạm 80 tổng thì đội có tổng điểm cao hơn thắng lượt và được +1 điểm. Vòng play-off, bán kết và chung kết vẫn đánh đủ 4 trận như vòng nhánh.</p>
           </section>
           <section>
             <h3 className="font-extrabold text-[#2e1065]">3. Xếp hạng nhánh</h3>
