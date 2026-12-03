@@ -827,7 +827,7 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
       <Card>
         <SectionTitle>Xếp nhánh đấu</SectionTitle>
         <p className="mb-2 text-sm text-slate-600">Nhánh 1 tối đa 3 đội, Nhánh 2 tối đa 2 đội. Xếp sau khi bốc thăm xong.</p>
-        {ds.done && !state.flags.branch_locked && (
+        {ds.done && !state.flags.branch_locked && !anyMatchStarted && (
           <button
             onClick={() =>
               confirm(
@@ -843,6 +843,9 @@ export function DrawTab({ state, act, confirm, notify, onDrawn, busy, now }: Tab
           >
             Chia Nhánh
           </button>
+        )}
+        {ds.done && !state.flags.branch_locked && anyMatchStarted && (
+          <p className="mb-2 text-sm text-slate-500">Giải đã bắt đầu, không chia nhánh lại được nữa.</p>
         )}
         {ds.done && state.flags.branch_locked && (
           <p className="draw-fade-up mb-2 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-700">Đã chia nhánh (đã khóa). Muốn chia lại hãy &quot;Đặt lại bốc thăm&quot;.</p>
@@ -1034,6 +1037,28 @@ function predecessorsDone(p: PairingState, m: MatchState): boolean {
     return m1?.status === 'finished' && m2?.status === 'finished';
   }
   return p.matches.filter((x) => x.match_no !== 4).every((x) => x.status === 'finished');
+}
+
+// Tran chua du dieu kien bat dau (tran 3 can tran 1-2 xong, tran 4 can
+// tran 1-3 xong): liet ke tran nao con cho, de hien ngay duoi nut
+// "Bat dau tran" tren dien thoai (title tooltip khong xem duoc).
+function pendingPredecessors(p: PairingState, m: MatchState): number[] {
+  if (m.match_no <= 2) return [];
+  const need = m.match_no === 3 ? [1, 2] : [1, 2, 3];
+  return need.filter((no) => p.matches.find((x) => x.match_no === no)?.status !== 'finished');
+}
+
+function pendingStartReason(p: PairingState, m: MatchState): string | null {
+  const pending = pendingPredecessors(p, m);
+  if (pending.length === 0) return null;
+  const names = pending.map((no) => `Trận ${no}`);
+  const joined =
+    names.length === 1
+      ? names[0]
+      : names.length === 2
+        ? `${names[0]} và ${names[1]}`
+        : `${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}`;
+  return `Chờ ${joined} kết thúc`;
 }
 
 function findCourtMatch(state: FullState, court: number): { p: PairingState; m: MatchState; upcoming: boolean } | null {
@@ -1395,9 +1420,12 @@ export function CourtCard({
                 Tung xu trước khi bắt đầu
               </button>
             ) : (
-              <button onClick={() => onStartMatch(m, p)} disabled={!ready} title={ready ? '' : 'Chờ trận trước trong lượt kết thúc'} className="w-full rounded-xl bg-[#5011a0] px-4 py-2.5 text-sm font-black text-white disabled:opacity-40">
-                Bắt đầu trận
-              </button>
+              <>
+                <button onClick={() => onStartMatch(m, p)} disabled={!ready} title={ready ? '' : 'Chờ trận trước trong lượt kết thúc'} className="w-full rounded-xl bg-[#5011a0] px-4 py-2.5 text-sm font-black text-white disabled:opacity-40">
+                  Bắt đầu trận
+                </button>
+                {!ready && pendingStartReason(p, m) && <p className="mt-1 text-center text-xs text-slate-500">{pendingStartReason(p, m)}</p>}
+              </>
             )
           ) : (
             <>
@@ -1441,6 +1469,29 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
   const [refMode, setRefMode] = useState<Record<number, boolean>>({ 1: false, 2: false });
   const [showEntry, setShowEntry] = useState(false);
   const [wizard, setWizard] = useState<WizardState | null>(null);
+  // Khi the san chuyen sang tran moi (tran cu ket thuc), dua che do trong
+  // tai ve trang thai ban dau: trong tai phai bam lai "Toi la trong tai
+  // tran nay" roi tung xu, bat dau tran nhu mot tran moi. Truoc day
+  // refMode khoa theo san nen tran moi van hien bang trong tai cu
+  // (khong tro lai trang thai cu) — trong tai quen bam lai tu dau.
+  const courtMatchId1 = findCourtMatch(state, 1)?.m.id ?? null;
+  const courtMatchId2 = findCourtMatch(state, 2)?.m.id ?? null;
+  const prevCourtMatchIds = useRef<{ 1: string | null; 2: string | null }>({ 1: courtMatchId1, 2: courtMatchId2 });
+  useEffect(() => {
+    const prev = prevCourtMatchIds.current;
+    const next = { 1: courtMatchId1, 2: courtMatchId2 };
+    (Object.keys(next) as unknown as (1 | 2)[]).forEach((court) => {
+      if (prev[court] !== null && prev[court] !== next[court]) {
+        setRefMode((r) => ({ ...r, [court]: false }));
+        setWizard((w) => (w && w.matchId === prev[court] ? null : w));
+      }
+    });
+    prevCourtMatchIds.current = next;
+  }, [courtMatchId1, courtMatchId2]);
+  // Khoa trong tai cho ca muc "Nhap diem (day du 8 luot dau)": chi mo
+  // khi it nhat 1 san da bat che do trong tai (giong the san). Chua co
+  // san nao bat thi muc nay chi xem — khong bam diem duoc.
+  const anyRef = !!(refMode[1] || refMode[2]);
 
   // Mo wizard tung xu: nhu demo, mo wizard cung bat che do trong tai cua
   // san do (de khung wizard noi tuyen trong the san luon hien).
@@ -1591,7 +1642,7 @@ export function LiveScoreTab({ state, act, confirm, notify, now }: TabProps) {
         </button>
         {showEntry && (
           <div className="mt-3 border-t border-violet-100 pt-3">
-            <ScoringTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={false} onStartMatch={startMatchAndWizard} />
+            <ScoringTab state={state} act={act} confirm={confirm} notify={notify} now={now} busy={false} onStartMatch={startMatchAndWizard} anyRef={anyRef} />
           </div>
         )}
       </Card>
@@ -1609,7 +1660,7 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: MatchState; p: PairingState; act: TabProps['act']; confirm: TabProps['confirm']; notify: TabProps['notify']; now: number; onStartMatch: (m: MatchState, p: PairingState) => void }) {
+function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch, anyRef = false }: { m: MatchState; p: PairingState; act: TabProps['act']; confirm: TabProps['confirm']; notify: TabProps['notify']; now: number; onStartMatch: (m: MatchState, p: PairingState) => void; anyRef?: boolean }) {
   // O nhap tay hien diem RIENG cua tran (tran 4: diem tran 4, cham 21
   // thang tran; tran 1-3: bang diem hien thi). He thong van nhan ca tong
   // diem o tran 4 neu trong tai nhap tong.
@@ -1627,6 +1678,14 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: Mat
     setEndT(toLocalInput(m.ended_at));
   }, [m.own_a, m.own_b, m.started_at, m.ended_at]);
   const elapsed = m.status === 'live' && m.started_at ? Math.floor((now - new Date(m.started_at).getTime()) / 1000) : null;
+  // Khoa trong tai: muc Nhap diem day du chi mo khi it nhat 1 san da
+  // bat che do trong tai (anyRef tu LiveScoreTab). Chua bat thi tat ca
+  // nut bam diem / nhap tay / bat dau / ket thuc / mo lai / sua gio /
+  // dat lai deu bi vo hieu — chi xem. Chi khoa o tang UI, server van
+  // cho phep (thiet ke loose da chot).
+  const locked = !anyRef;
+  // Ly do khoa nut "Bat dau tran" cua tran 3/4 (tran truoc chua xong).
+  const startReason = m.status === 'scheduled' ? pendingStartReason(p, m) : null;
   // Nhan tran nhu demo: "Trận 1 (B1+B2)" … "Trận 4 (A+B2) · Đua 80".
   const md = MATCH_DEFS.find((x) => x.no === m.match_no);
   const compLabel = md
@@ -1678,9 +1737,9 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: Mat
           "Bat dau tran" roi moi bam duoc diem). Tran chua dau chi hien diem. */}
       {m.status !== 'scheduled' ? (
         <div className="mt-2 flex items-center gap-2">
-          <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
+          <button disabled={locked} onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97] disabled:opacity-40">+1</button>
           <span className="w-28 text-center text-2xl font-black text-[#2e1065]"><ScoreLine m={m} /></span>
-          <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97]">+1</button>
+          <button disabled={locked} onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: 1 })} className="h-11 flex-1 rounded-xl bg-[#5011a0] text-lg font-black text-white transition active:scale-[0.97] disabled:opacity-40">+1</button>
         </div>
       ) : (
         <>
@@ -1696,38 +1755,40 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: Mat
       )}
       {m.status !== 'scheduled' && (
         <div className="mt-1 flex items-center gap-2">
-          <button onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên trái</button>
-          <button onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">Hoàn tác điểm</button>
-          <button onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95]">−1 bên phải</button>
+          <button disabled={locked} onClick={() => act('tapScore', { matchId: m.id, side: 'a', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95] disabled:opacity-40">−1 bên trái</button>
+          <button disabled={locked} onClick={() => act('undoLastPoint', { matchId: m.id })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95] disabled:opacity-40">Hoàn tác điểm</button>
+          <button disabled={locked} onClick={() => act('tapScore', { matchId: m.id, side: 'b', delta: -1 })} className="h-9 flex-1 rounded-xl bg-violet-100 text-sm font-bold text-violet-700 transition active:scale-[0.95] disabled:opacity-40">−1 bên phải</button>
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <input value={inA} onChange={(e) => setInA(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
+        <input disabled={locked} value={inA} onChange={(e) => setInA(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm trái" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm disabled:opacity-60" />
         <span className="font-bold">–</span>
-        <input value={inB} onChange={(e) => setInB(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm" />
-        <button onClick={saveScore} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white">Lưu điểm tay</button>
-        {m.status === 'scheduled' && <button onClick={() => onStartMatch(m, p)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Bắt đầu trận</button>}
-        {m.status === 'live' && <button onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white">Kết thúc trận</button>}
+        <input disabled={locked} value={inB} onChange={(e) => setInB(e.target.value)} onFocus={() => { focusRef.current = true; }} onBlur={() => { focusRef.current = false; }} inputMode="numeric" placeholder="Điểm phải" className="w-24 rounded-lg border border-violet-300 px-2 py-1.5 text-sm disabled:opacity-60" />
+        <button disabled={locked} onClick={saveScore} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Lưu điểm tay</button>
+        {m.status === 'scheduled' && <button disabled={locked || !!startReason} onClick={() => onStartMatch(m, p)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Bắt đầu trận</button>}
+        {m.status === 'live' && <button disabled={locked} onClick={() => act('endMatch', { matchId: m.id })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Kết thúc trận</button>}
         {m.status === 'finished' && (
-          <button onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white">Mở lại trận</button>
+          <button disabled={locked} onClick={() => act('reopenMatch', { matchId: m.id })} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Mở lại trận</button>
         )}
       </div>
+      {startReason && <p className="mt-1 text-xs text-slate-500">{startReason}</p>}
       {m.match_no === 4 && <p className="mt-1 text-xs text-slate-500">Nhập điểm riêng trận 4 (chạm 21 thang trận) hoặc tổng điểm — hệ thống tự nhận biết.</p>}
       <div className="mt-2 text-sm">
-        <button onClick={() => setEditing(!editing)} className="font-semibold text-violet-700 underline">Sửa giờ bắt đầu / kết thúc</button>
+        <button disabled={locked} onClick={() => setEditing(!editing)} className="font-semibold text-violet-700 underline disabled:opacity-40">Sửa giờ bắt đầu / kết thúc</button>
         {editing && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <label className="text-xs">Bắt đầu <input type="datetime-local" value={startT} onChange={(e) => setStartT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
-            <label className="text-xs">Kết thúc <input type="datetime-local" value={endT} onChange={(e) => setEndT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
-            <button onClick={saveTimes} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-xs font-bold text-white">Lưu giờ</button>
+            <label className="text-xs">Bắt đầu <input disabled={locked} type="datetime-local" value={startT} onChange={(e) => setStartT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
+            <label className="text-xs">Kết thúc <input disabled={locked} type="datetime-local" value={endT} onChange={(e) => setEndT(e.target.value)} className="rounded-lg border border-violet-300 px-2 py-1" /></label>
+            <button disabled={locked} onClick={saveTimes} className="rounded-lg bg-[#5011a0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Lưu giờ</button>
           </div>
         )}
         <button
+          disabled={locked}
           onClick={() => confirm('Đặt lại trận này?', 'Xóa điểm, giờ bắt đầu/kết thúc và thời lượng của riêng trận này, về trạng thái chưa đấu.', async () => {
             const s = await act('resetMatch', { matchId: m.id });
             if (s) notify('Đã đặt lại trận này.');
           })}
-          className="ml-3 font-semibold text-red-600 underline"
+          className="ml-3 font-semibold text-red-600 underline disabled:opacity-40"
         >
           Đặt lại trận này
         </button>
@@ -1736,13 +1797,18 @@ function MatchScorer({ m, p, act, confirm, notify, now, onStartMatch }: { m: Mat
   );
 }
 
-export function ScoringTab({ state, act, confirm, notify, now, onStartMatch }: TabProps & { onStartMatch: (m: MatchState, p: PairingState) => void }) {
+export function ScoringTab({ state, act, confirm, notify, now, onStartMatch, anyRef = false }: TabProps & { onStartMatch: (m: MatchState, p: PairingState) => void; anyRef?: boolean }) {
   return (
     <div className="space-y-4">
       <Card>
         <p className="text-sm text-slate-700">
           Trọng tài chính: <b>{state.meta.referee}</b>. Bấm +1 để tính điểm, −1 hoặc Hoàn tác để sửa điểm bấm nhầm. Đồng hồ chạy từ lúc bắt đầu trận tới khi kết thúc (15 phút chỉ là tham chiếu).
         </p>
+        {!anyRef && (
+          <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm text-slate-600">
+            Chế độ xem — bấm <b>“Tôi là trọng tài trận này”</b> ở thẻ Sân 1 hoặc Sân 2 để mở khóa bấm điểm.
+          </p>
+        )}
       </Card>
       {state.pairings.map((p) => (
         <Card key={p.id} className={isTieFinished(p) ? 'border-amber-300' : ''}>
@@ -1754,30 +1820,32 @@ export function ScoringTab({ state, act, confirm, notify, now, onStartMatch }: T
           <TieWinnerBanner p={p} />
           <div className="mt-3 space-y-3">
             {p.matches.map((m) => (
-              <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} onStartMatch={onStartMatch} />
+              <MatchScorer key={m.id} m={m} p={p} act={act} confirm={confirm} notify={notify} now={now} onStartMatch={onStartMatch} anyRef={anyRef} />
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-violet-100 pt-3 text-sm">
             <span className="font-semibold">Đội thắng {p.label}:</span>
             <select
+              disabled={!anyRef}
               value={p.winner_team_id ? String(p.winner_team_id) : ''}
               onChange={async (e) => {
                 const v = e.target.value;
                 const s = await act('setPairingWinner', { pairingId: p.id, teamId: v === '' ? null : Number(v) });
                 if (s) notify(v === '' ? `Đã xóa đội thắng ${p.label} (chạy lại theo trận 4).` : `Đội thắng ${p.label}: Đội ${v}.`);
               }}
-              className="rounded-lg border border-violet-300 px-2 py-1"
+              className="rounded-lg border border-violet-300 px-2 py-1 disabled:opacity-60"
             >
               <option value="">— Tự tính theo trận 4 —</option>
               {p.team_a_id && <option value={p.team_a_id}>{p.team_a_name}</option>}
               {p.team_b_id && <option value={p.team_b_id}>{p.team_b_name}</option>}
             </select>
             <button
+              disabled={!anyRef}
               onClick={() => confirm('Đặt lại cả lượt?', `Xóa điểm của cả 4 trận trong lượt ${p.id} và đội thắng lượt.`, async () => {
                 const s = await act('resetPairing', { pairingId: p.id });
                 if (s) notify(`Đã đặt lại lượt ${p.id}.`);
               })}
-              className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700"
+              className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-40"
             >
               Đặt lại cả lượt
             </button>
